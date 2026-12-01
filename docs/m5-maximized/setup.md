@@ -20,7 +20,7 @@ If Xcode reports a missing Metal toolchain, run `xcodebuild -downloadComponent M
 
 ## Install the weights and select a mode
 
-Run the installer from the tagged checkout. Allow 20.19 GB for the target snapshot and 0.99 GB for DFlash2, plus space for the build and Python environment. The target snapshot includes DSpark. The installer checks the snapshot against the published file manifest. [Target manifest](../../results/hub-manifest.json)
+Run the installer from the checkout you plan to serve. Allow 20.19 GB for the target snapshot and 0.99 GB for DFlash2, plus space for the build and Python environment. The target snapshot includes DSpark. The installer checks the snapshot against the published file manifest. [Target manifest](../../results/hub-manifest.json)
 
 | Mode | Install | Start |
 | --- | --- | --- |

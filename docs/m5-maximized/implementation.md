@@ -1,6 +1,6 @@
 # How the fork runs Inkling
 
-The fork starts at oMLX v0.8.2, commit `5eeec7757f83bfc99eeb87abe49686d00a0bba1f`. That release already supplied the Inkling model, its chat interface, DSpark support, and Metal integration. This release specializes the execution of the official checkpoint. See the complete source diff for every change since the upstream base. [Upstream model addition](https://github.com/jundot/omlx/pull/5468) · [Complete release diff](https://github.com/enjihn/inkling-2-mini-omlx-m5-maximized/compare/5eeec7757f83bfc99eeb87abe49686d00a0bba1f...m5-maximized-2026.12.01.2)
+The fork starts at oMLX v0.8.2, commit `5eeec7757f83bfc99eeb87abe49686d00a0bba1f`. That release already supplied the Inkling model, its chat interface, DSpark support, and Metal integration. This release specializes the execution of the official checkpoint. See the complete source diff for every change since the upstream base. [Upstream model addition](https://github.com/jundot/omlx/pull/5468) · [Complete source diff](https://github.com/enjihn/inkling-2-mini-omlx-m5-maximized/compare/5eeec7757f83bfc99eeb87abe49686d00a0bba1f...m5-maximized)
 
 ## Prompt processing
 
@@ -11,8 +11,8 @@ Inkling visits 24 stored layers 48 times per token. The same core layers run in 
 | Attention | Fuse key and value preparation and compute only the input projection slices used on a sliding-attention visit. | Eligible local visits and prompt chunk sizes. Global attention retains the full history. |
 | Long global attention | Extend the tiled kernel to 262,144 keys. Above 81,920 keys on eligible chunks, skip work for tiles that need no bias or mask and stagger query loads for full chunks. | Single-row batches of BF16 text inputs with supported query and key shapes. Other shapes retain their normal dispatch. |
 | Routed experts | Reuse the transformed gate input across selected NVFP4 experts. Share dense inputs and use native MXFP8 paths at selected widths. Combine the expert reduction and convolution where the prefill path needs only the retained state. | Dispatch depends on the stored format, width, and routing layout. Both expert formats retain their published values and scales. |
-| Loop controllers | Fuse input normalization and rounding. Keep the BF16 rounding boundaries and FP32 projection math. Shared inputs avoid repeating work across controllers. | Eligible fresh text prompts. At exactly 262,144 input tokens the extension applies to full 2,048-token chunks. Use `--no-fused-controller-inputs` to disable this fusion. |
-| Allocations | Reuse temporary Metal buffers between eligible chunks. The scheduler checks memory headroom before keeping them. | The 256K extension applies to a fresh text input of exactly 262,144 tokens with prefix caching off. Holding the buffers increases process footprint. |
+| Loop controllers | Fuse input normalization and rounding. Keep the BF16 rounding boundaries and FP32 projection math. Shared inputs avoid repeating work across controllers. | Eligible fresh text prompts. For 81,921 through 262,144 input tokens, the extension applies to full 2,048-token chunks. Use `--no-fused-controller-inputs` to disable this fusion. |
+| Allocations | Reuse temporary Metal buffers between eligible chunks. The scheduler checks memory headroom before keeping them. | Long-prompt buffer reuse applies to eligible fresh text inputs from 81,921 through 262,144 tokens with prefix caching off. Holding the buffers increases process footprint. |
 | Final layer | Skip final-layer work whose outputs the next chunk will discard. | Eligible cache-building chunks. The token that seeds generation still runs the required target computation. |
 
 ## Generation and verification

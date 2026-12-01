@@ -11,13 +11,13 @@ Run Thinking Machines’ Inkling 2 Mini on Apple silicon with its official targe
 Use macOS 26.2 or later, arm64 Python 3.13, Git, and full Xcode with the Metal toolchain. The target and default draft take about 21.18 GB on disk. A 256K prompt needs additional unified memory. Peak server memory reached 66.63 GiB on the benchmark system. [Requirements and limits](docs/m5-maximized/setup.md)
 
 ```sh
-git clone --branch m5-maximized-2026.12.01.2 https://github.com/enjihn/inkling-2-mini-omlx-m5-maximized.git
+git clone --branch m5-maximized https://github.com/enjihn/inkling-2-mini-omlx-m5-maximized.git
 cd inkling-2-mini-omlx-m5-maximized
 ./recipe/install
 ./recipe/serve
 ```
 
-The installer builds the native extensions and verifies the checkpoint files. The default server listens on `127.0.0.1:18082`. Send a request from a second terminal. This example selects maximum reasoning effort.
+These commands install the current source. To reproduce the first release, clone the tag `m5-maximized-2026.12.01.2`. The installer builds the native extensions and verifies the checkpoint files. The default server listens on `127.0.0.1:18082`. Send a request from a second terminal. This example selects maximum reasoning effort.
 
 ```sh
 curl -fsS http://127.0.0.1:18082/v1/chat/completions \
@@ -50,6 +50,8 @@ Both engines processed the same two uncached prompts on a 40-core M5 Max with 12
 | Python function | MTPLX Quality 2.13.3 | 1,111.73 | 34.28 | 249.52 s |
 
 M5 Maximized decoded faster on both prompts. MTPLX processed the coding prompt faster and used less memory on both tasks. Peak sampled server memory was 64.71 to 66.63 GiB for this fork and 38.26 to 38.81 GiB for MTPLX. The two synthetic tasks use repeated background text. [Conditions, exact inputs and timing records](docs/m5-maximized/benchmarks.md)
+
+Current source also extends prefill tuning to prompts between 80K and 256K. In matched tests, prefill improved 10.1% at 98,303 tokens and 17.0% at 131,097 tokens. [Inputs and timings](docs/m5-maximized/benchmarks.md#prefill-between-80k-and-256k)
 
 ## What ships
 

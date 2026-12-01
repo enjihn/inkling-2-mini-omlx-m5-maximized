@@ -1,4 +1,4 @@
-"""Write one of the two measured 262,144-token chat requests to stdout."""
+"""Write a measured long-context chat request to stdout."""
 
 import argparse
 import json
@@ -30,6 +30,19 @@ CASES = {
         "all three eligibility rules. Return only Python code in a fenced code block.",
     ),
 }
+# The suffix is the total rendered input length with the pinned chat template.
+CASES["retrieval-98303"] = (7013, 24, *CASES["retrieval"][2:])
+CASES["structured-131097"] = (
+    9356,
+    17,
+    (
+        "The agency's depot is named Westhaven.",
+        "The agency uses electric forklifts.",
+        "The delivery target is 18 hours.",
+    ),
+    'Return only one JSON object with keys "depot", "equipment", and "target_hours", '
+    "using the agency facts. Use an integer for target_hours.",
+)
 
 
 def request(task, model):

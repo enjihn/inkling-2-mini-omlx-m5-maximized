@@ -1,4 +1,6 @@
-# Two uncached 256K requests
+# Long-context benchmarks
+
+## Two uncached 256K requests
 
 On the parcel retrieval task, the fork reached the correct answer in 238.90 seconds and MTPLX Quality in 244.84 seconds. On the coding task, both took about 250 seconds. Most of that time went into reading the 262,144-token prompt. [Per-request records](measurements.json)
 
@@ -35,3 +37,16 @@ Repeat with `coding` and a new output file. The generator accepts `--model ID` f
 Read the final streaming usage record. Confirm 262,144 prompt tokens, zero cached tokens, and a `stop` finish reason. Use `prompt_tokens_per_second` and `generation_tokens_per_second` from the engine when available. Record elapsed time at the first generated token and the end of the response. The measured retrieval answer was `[569467, 215769, 730195]`. The coding function must return sorted IDs only for ready orders with a quantity of at least five and a zone other than `restricted`. The checks include an empty list, a boundary quantity of five, and a restricted order.
 
 The JSON record includes hashes of the rendered prompts. Each digest is the SHA-256 of the compact UTF-8 JSON encoding of `[rendered_prompt, []]` with non-ASCII characters preserved. The empty list holds image digests for these text-only prompts. [Measurements](measurements.json) · [Fixture source](fixture.py) · [Kernel replay checks](numerical-checks.json)
+
+## Prefill between 80K and 256K
+
+The current source extends the released 256K prefill rule to fresh text prompts from 81,921 through 262,144 tokens. It fuses controller inputs on full 2,048-token chunks and reuses buffers on eligible chunks when memory permits.
+
+| Actual input | Task | Released prefill | Current prefill | Time to correct answer, released → current |
+| ---: | --- | ---: | ---: | ---: |
+| 98,303 | Parcel retrieval | 1,441.94 tok/s | 1,587.15 tok/s | 70.62 → 66.72 s |
+| 131,097 | Structured output | 1,342.97 tok/s | 1,571.80 tok/s | 105.11 → 91.68 s |
+
+Each profile completed one uncached request per task on a 40-core M5 Max with 128 GB. Both used the official weights, DFlash2, temperature 1.0, seed 20261205 and reasoning effort 0.99. All 155 retrieval tokens and 331 structured-output tokens matched, including reasoning. Peak sampled server memory changed from 51.03 to 52.10 GiB on retrieval and from 52.66 to 48.01 GiB on structured output. Decode speed moved in opposite directions on the two tasks. [Full measurements](long-prefill.json)
+
+To reproduce the request bodies, pass `retrieval-98303` or `structured-131097` to the fixture generator. Use a fresh server for each request. Retrieval ran the released profile first. Structured output used the reverse order. [Fixture generator](fixture.py)
