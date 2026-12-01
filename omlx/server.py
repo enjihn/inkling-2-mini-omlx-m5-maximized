@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """
 OpenAI-compatible API server for oMLX.
@@ -6630,6 +6631,15 @@ async def stream_chat_completion(
     accumulated_text = ""
     accumulated_reasoning = ""
     has_tools = bool(kwargs.get("tools"))
+    inkling_trace = (
+        os.environ.get("OMLX_INKLING2_REQUEST_TRACE")
+        if (resolved_model or request.model) == "inkling-mini-native"
+        else None
+    )
+    if inkling_trace:
+        kwargs["benchmark_trace"] = True
+    inkling_commits = []
+    inkling_effort = None
     start_in_thinking = False
     try:
         tokenizer = getattr(engine, "tokenizer", None)
@@ -6637,6 +6647,12 @@ async def stream_chat_completion(
             prompt, prompt_token_ids = _render_chat_prompt_for_thinking_detection(
                 engine, messages, kwargs
             )
+            if inkling_trace:
+                text_prompt = (
+                    tokenizer.decode(prompt_token_ids, skip_special_tokens=False)
+                    if prompt_token_ids is not None else prompt
+                )
+                inkling_effort = "Thinking effort level: 0.99" in text_prompt
             start_in_thinking, _ = prompt_opens_thinking(
                 tokenizer, prompt, prompt_token_ids=prompt_token_ids
             )
@@ -6748,6 +6764,16 @@ async def stream_chat_completion(
                     # Engines without producer timestamps can only expose the
                     # exact API-observation time. Never substitute end-of-turn.
                     first_token_time = time.perf_counter()
+            if inkling_trace:
+                previous = last_output.completion_tokens if last_output is not None else 0
+                committed = output.completion_tokens - previous
+                if committed > 0:
+                    observed_at = time.perf_counter()
+                    inkling_commits.append([
+                        getattr(output, "generated_at", None) or observed_at,
+                        getattr(output, "generated_until", None) or observed_at,
+                        committed,
+                    ])
             last_output = output
             if request.logprobs and output.logprobs:
                 pending_logprobs.extend(output.logprobs)
@@ -7210,6 +7236,26 @@ async def stream_chat_completion(
     if last_output and last_output.finished:
         end_time = time.perf_counter()
         total_duration = end_time - start_time
+        if inkling_trace:
+            record = {
+                "request_id": response_id,
+                "effort_0_99_in_prompt": inkling_effort,
+                "sampling": {
+                    name: kwargs.get(name) for name in (
+                        "temperature", "top_p", "top_k", "min_p", "repetition_penalty"
+                    )
+                },
+                "request_started": start_time,
+                "request_finished": end_time,
+                "first_token": first_token_time,
+                "prompt_tokens": last_output.prompt_tokens,
+                "prefill_chunks": last_output.benchmark_prefill_chunks,
+                "completion_tokens": last_output.completion_tokens,
+                "generated_token_ids": last_output.tokens,
+                "commits": inkling_commits,
+            }
+            with open(inkling_trace, "a", encoding="utf-8") as receipt:
+                receipt.write(json.dumps(record) + "\n")
         model_ttft = (
             max(0.0, first_token_time - start_time)
             if first_token_time is not None

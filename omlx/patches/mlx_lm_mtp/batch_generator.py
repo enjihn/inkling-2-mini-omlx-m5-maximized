@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """Lightning MTP dispatch for mlx-lm continuous batching.
 
@@ -17,6 +18,7 @@ import functools
 import inspect
 import logging
 import math
+import os
 import threading
 import time
 import weakref
@@ -33,6 +35,7 @@ from . import context_copy as _context_copy
 from . import prompt_priming as _prompt_priming
 
 logger = logging.getLogger(__name__)
+_TRACE_INKLING_CYCLES = os.environ.get("OMLX_INKLING2_TRACE_CYCLES") == "1"
 
 
 def _set_verify_qmm_armed(flag: bool, *, row_exact: bool = False) -> None:
@@ -2238,19 +2241,23 @@ def _call_backbone_captured(
     cache: List[Any],
     n_confirmed: int = 0,
     capture_layer_ids: Optional[List[int]] = None,
+    *,
+    keep_fourth=None,
 ) -> Tuple[Any, Any, Optional[list], Optional[List[Any]]]:
     """``_call_backbone`` plus the drafter's layer captures as a 4th entry.
 
     Without a capture request this defers to ``_call_backbone`` so the
     plain forward keeps one entry point.
     """
-    if not capture_layer_ids:
+    if not capture_layer_ids and keep_fourth is None:
         if n_confirmed:
             plain = _call_backbone(model, inputs, cache, n_confirmed=n_confirmed)
         else:
             plain = _call_backbone(model, inputs, cache)
         return (*plain, None)
-    return _call_backbone_impl(model, inputs, cache, n_confirmed, capture_layer_ids)
+    return _call_backbone_impl(
+        model, inputs, cache, n_confirmed, capture_layer_ids, keep_fourth=keep_fourth,
+    )
 
 
 def _call_backbone_impl(
@@ -2259,6 +2266,8 @@ def _call_backbone_impl(
     cache: List[Any],
     n_confirmed: int,
     capture_layer_ids: Optional[List[int]],
+    *,
+    keep_fourth=None,
 ) -> Tuple[Any, Any, Optional[list], Optional[List[Any]]]:
     """Run the backbone with ``return_hidden=True`` and normalise the result.
 
@@ -2289,6 +2298,8 @@ def _call_backbone_impl(
         kwargs["n_confirmed"] = n_confirmed
     if capture_layer_ids:
         kwargs["capture_layer_ids"] = list(capture_layer_ids)
+    if keep_fourth is not None:
+        kwargs["keep_fourth"] = keep_fourth
     # Decode-exact verify: embedded DSpark hosts and Lightning heads on
     # deepseek_v4 (see _exact_verify_host) run every projection and attention
     # row with one-row decode arithmetic, so greedy MTP output equals MTP-off.
@@ -4609,6 +4620,26 @@ def _run_verify_cycle_chain(
     k = int(state.drafts.shape[0])
     copy_cycle = state.copy_drafts
     cycle_t0 = time.perf_counter()
+    keep_fourth = None
+    device_active = k
+    if (
+        k == 3 and not is_greedy and procs is None and not copy_cycle
+        and sync is None and verify_result is None and drafter is not None
+    ):
+        target = getattr(gen_batch.model, "_language_model", gen_batch.model)
+        if (
+            getattr(target, "_masked_fourth_verify", False)
+            and getattr(target, "_independent_verify", False)
+            and getattr(target, "_source_precision", False)
+            and isinstance(state.draft_accept_lps, (list, tuple))
+            and len(state.draft_accept_lps) == 3 and getattr(sampler, "temp", None) == 1.0
+            and getattr(sampler, "top_p", None) == 1.0
+            and not getattr(sampler, "top_k", 0) and not getattr(sampler, "min_p", 0)
+            and not getattr(sampler, "xtc_probability", 0)
+        ):
+            from ..inkling2.speculation import keep_fourth as choose_fourth
+
+            keep_fourth = choose_fourth(state.drafts, state.draft_accept_lps).reshape(1)
 
     inputs = mx.concatenate([state.next_main, state.drafts])  # (k+1,)
 
@@ -4635,6 +4666,7 @@ def _run_verify_cycle_chain(
             gen_batch.prompt_cache,
             n_confirmed=1,
             capture_layer_ids=_drafter_capture_ids(gen_batch.model),
+            **({"keep_fourth": keep_fourth} if keep_fourth is not None else {}),
         )
     logits, hidden, gdn_states = verify_result[:3]
     captured = verify_result[3] if len(verify_result) > 3 else None
@@ -4718,16 +4750,26 @@ def _run_verify_cycle_chain(
         # ONE host sync (mirrors the greedy path's sync structure).
         host = stochastic_result
         if host is None:
-            result = _verify_stochastic(
-                sampler,
-                combined_lp,
-                state.drafts,
-                state.draft_accept_lps,
-                # A fast-path miss would also discard the queued pre-draft.
-                allow_nucleus=not (
-                    can_predraft and callable(getattr(drafter, "predraft", None))
-                ),
-            )
+            if keep_fourth is not None:
+                from ..inkling2.speculation import verify_masked_tokens
+
+                packet = verify_masked_tokens(
+                    sampler, combined_lp, state.drafts, state.draft_accept_lps, keep_fourth,
+                )
+                result = mx.concatenate((packet, mx.ones((1,), dtype=mx.int32)))
+                if _TRACE_INKLING_CYCLES:
+                    result = mx.concatenate((result, keep_fourth.astype(mx.int32)))
+            else:
+                result = _verify_stochastic(
+                    sampler,
+                    combined_lp,
+                    state.drafts,
+                    state.draft_accept_lps,
+                    # A fast-path miss would also discard the queued pre-draft.
+                    allow_nucleus=not (
+                        can_predraft and callable(getattr(drafter, "predraft", None))
+                    ),
+                )
             if can_predraft:
                 m_arr = result[:1]
                 anchor = mx.where(
@@ -4738,8 +4780,11 @@ def _run_verify_cycle_chain(
                 predrafted = _predraft(
                     gen_batch, state, drafter, captured, result, m_arr, anchor
                 )
+            host_values = result.tolist()
+            if keep_fourth is not None and _TRACE_INKLING_CYCLES:
+                device_active = 2 + host_values.pop()
             host = _settled_verify(
-                result.tolist(),
+                host_values,
                 sampler,
                 combined_lp,
                 state.drafts,
@@ -4982,6 +5027,15 @@ def _run_verify_cycle_chain(
             )
         if seed is not None:
             mx.random.seed(seed)
+        if _TRACE_INKLING_CYCLES and drafter is not None:
+            logger.info(
+                "Speculative cycle: uid=%s proposed=%d accepted=%d queued=%d "
+                "copy=%s elapsed_ms=%.3f%s",
+                gen_batch.uids[0], k, m, len(state.queue), copy_cycle,
+                accept_ms + (time.perf_counter() - finish_t0) * 1000
+                + verify_ms + shared_commit_ms,
+                f" device_active={device_active}" if keep_fourth is not None else "",
+            )
 
     if defer_commit:
         return m, finish

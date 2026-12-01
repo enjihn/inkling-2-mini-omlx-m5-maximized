@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """Tensor-unit (NAX) sorted ``gather_qmm`` for M5 hosts, compiled at runtime.
 
@@ -693,6 +694,31 @@ METAL_FUNC void map_rows(
   }
 }
 
+// Scale each FP32 accumulator before rounding it in the existing BF16 store.
+template <typename DTile>
+METAL_FUNC void scale_accumulators(
+    thread DTile& tile, const device float* scale, const int rows) {
+  const short2 sc = BaseNAXFrag::get_coord();
+  STEEL_PRAGMA_UNROLL
+  for (short i = 0; i < DTile::kTileRows; ++i) {
+    STEEL_PRAGMA_UNROLL
+    for (short h = 0; h < BaseNAXFrag::kElemRows; ++h) {
+      const int row = i * BaseNAXFrag::kFragRows +
+          h * BaseNAXFrag::kElemRowsJump + sc.y;
+      if (row < rows) {
+        const float outer = scale[row];
+        STEEL_PRAGMA_UNROLL
+        for (short j = 0; j < DTile::kTileCols; ++j) {
+          STEEL_PRAGMA_UNROLL
+          for (short c = 0; c < BaseNAXFrag::kElemCols; ++c) {
+            tile.frag_at(i, j)[h * BaseNAXFrag::kElemCols + c] *= outer;
+          }
+        }
+      }
+    }
+  }
+}
+
 // seg: mlx's segmented sorted gather kernel (affine_gather_qmm_rhs_seg_nax /
 // fp_gather_qmm_rhs_seg_nax): one single-expert BM x kBN tile per
 // threadgroup, the weight tile of each BK-deep K step dequantized into
@@ -713,7 +739,9 @@ template <
     bool ALIGN_K,
     int EPI = 0,
     bool MAP = false,
-    bool SPLIT = false>
+    bool SPLIT = false,
+    typename Output = T,
+    bool SCALED = false>
 METAL_FUNC void gather_seg(
     const device T* x,
     const device uint32_t* rmap,
@@ -721,13 +749,14 @@ METAL_FUNC void gather_seg(
     thread Q& q,
     const uint4 desc,
     const int y_col,
-    device T* y,
+    device Output* y,
     const int N,
     const int K,
     threadgroup typename Q::WT* Ws,
     const uint sgid,
     const uint lane,
-    const ActArgs<T> args = ActArgs<T>{}) {
+    const ActArgs<T> args = ActArgs<T>{},
+    const device float* outer = nullptr) {
   using WT = typename Q::WT;
   constexpr bool kPair = EPI != 0;
   static_assert(!kPair || ALIGN_N, "paired gate/up tiles are full");
@@ -830,6 +859,11 @@ METAL_FUNC void gather_seg(
       }
     }
 
+    if constexpr (SCALED) {
+      if (sg_active) {
+        scale_accumulators(Dtile, outer + row_start + tm, sgp_sm);
+      }
+    }
     if constexpr (kPair) {
       if (sg_active) {
         store_act<T, EPI>(
@@ -857,7 +891,9 @@ template <
     typename G,
     int EPI = 0,
     bool MAP = false,
-    bool SPLIT = false>
+    bool SPLIT = false,
+    typename Output = T,
+    bool SCALED = false>
 METAL_FUNC void gather_db(
     const device T* x,
     const device uint32_t* rmap,
@@ -865,13 +901,14 @@ METAL_FUNC void gather_db(
     thread Q& q,
     const uint4 desc,
     const int y_col,
-    device T* y,
+    device Output* y,
     const int N,
     const int K,
     threadgroup typename Q::WT* Ws,
     const uint sgid,
     const uint lane,
-    const ActArgs<T> args = ActArgs<T>{}) {
+    const ActArgs<T> args = ActArgs<T>{},
+    const device float* outer = nullptr) {
   using WT = typename Q::WT;
   static_assert(G::kBK == 64, "db runs 64-deep K steps");
   constexpr bool kPair = EPI != 0;
@@ -975,6 +1012,11 @@ METAL_FUNC void gather_db(
     threadgroup_barrier(mem_flags::mem_threadgroup);
   }
 
+  if constexpr (SCALED) {
+    if (rows > 0) {
+      scale_accumulators(D, outer + row_start + m0, rows);
+    }
+  }
   if constexpr (kPair) {
     if (rows > 0) {
       store_act<T, EPI>(
@@ -985,7 +1027,7 @@ METAL_FUNC void gather_db(
           args);
     }
   } else {
-    device T* yb = y + size_t(row_start + m0) * N + y_col + kSN * (sgid % kWN);
+    device Output* yb = y + size_t(row_start + m0) * N + y_col + kSN * (sgid % kWN);
     if (rows >= kSM) {
       D.store(yb, N);
     } else if (rows > 0) {
@@ -1043,26 +1085,42 @@ _MM_SOURCE_TMPL = """
     }}
     {q_init}
     if constexpr (SCHED == 1) {{
-        omlx_gqmm::gather_db<T, Q, G>(
-            x, tiles, (const device uint8_t*)w, q, desc, y_col, y, params[0],
+        omlx_gqmm::gather_db<T, Q, G{db_tail}>(
+            x, {row_map}, (const device uint8_t*)w, q, desc, y_col, y, params[0],
             params[1], Ws, simdgroup_index_in_threadgroup,
-            thread_index_in_simdgroup);
+            thread_index_in_simdgroup{store_tail});
     }} else {{
-        omlx_gqmm::gather_seg<T, Q, G, ALIGN_N, ALIGN_K>(
-            x, tiles, (const device uint8_t*)w, q, desc, y_col, y, params[0],
+        omlx_gqmm::gather_seg<T, Q, G, ALIGN_N, ALIGN_K{seg_tail}>(
+            x, {row_map}, (const device uint8_t*)w, q, desc, y_col, y, params[0],
             params[1], Ws, simdgroup_index_in_threadgroup,
-            thread_index_in_simdgroup);
+            thread_index_in_simdgroup{store_tail});
     }}
 """
 
 _AFFINE_SOURCE = _MM_SOURCE_TMPL.format(
     q_type="using Q = omlx_gqmm::AffineQ<T, GS, BITS>;",
     q_init="Q q{scales, biases};",
+    db_tail="", seg_tail="", row_map="tiles", store_tail="",
 )
 
 _FP_SOURCE = _MM_SOURCE_TMPL.format(
     q_type="using Q = omlx_gqmm::Fp4Q<GS>;",
     q_init="Q q{scales};",
+    db_tail="", seg_tail="", row_map="tiles", store_tail="",
+)
+
+_NVFP4_F32_SOURCE = _MM_SOURCE_TMPL.format(
+    q_type="using Q = omlx_gqmm::Fp4Q<GS>;",
+    q_init="Q q{scales};",
+    db_tail=", 0, MAP, false, float", seg_tail=", 0, MAP, false, float", row_map="row_map",
+    store_tail="",
+)
+
+_NVFP4_SCALED_SOURCE = _MM_SOURCE_TMPL.format(
+    q_type="using Q = omlx_gqmm::Fp4Q<GS>;",
+    q_init="Q q{scales};",
+    db_tail=", 0, false, false, T, true", seg_tail=", 0, false, false, T, true",
+    row_map="tiles", store_tail=", omlx_gqmm::ActArgs<T>{}, outer",
 )
 
 # ---------------------------------------------------------------------------
@@ -1309,7 +1367,7 @@ def _get_act_kernel(kind: str):
 
 
 def _get_kernel(kind: str):
-    """Build (once) the ``scan``, ``affine`` or ``fp`` kernel object (and
+    """Build (once) the scan, affine or FP4 kernel objects (and
     the ``*_act`` / ``fp_oai`` epilogue variants)."""
     global _header_failed
     if kind.endswith(("_act", "_oai", "_map")):
@@ -1354,6 +1412,22 @@ def _get_kernel(kind: str):
                     output_names=["y"],
                     header=mlx_src + _MM_HEADER,
                     source=_AFFINE_SOURCE,
+                )
+            elif kind == "nvfp4_f32":
+                kernel = mx.fast.metal_kernel(
+                    name="omlx_gqmm_nvfp4_f32",
+                    input_names=["x", "w", "scales", "tiles", "tile_count", "params", "row_map"],
+                    output_names=["y"],
+                    header=mlx_src + _MM_HEADER,
+                    source=_NVFP4_F32_SOURCE,
+                )
+            elif kind == "nvfp4_scaled":
+                kernel = mx.fast.metal_kernel(
+                    name="omlx_gqmm_nvfp4_scaled",
+                    input_names=["x", "w", "scales", "tiles", "tile_count", "params", "outer"],
+                    output_names=["y"],
+                    header=mlx_src + _MM_HEADER,
+                    source=_NVFP4_SCALED_SOURCE,
                 )
             else:
                 kernel = mx.fast.metal_kernel(
@@ -1476,18 +1550,26 @@ def _launch(
     row_map=None,
     up=None,
     expert_scales=None,
+    fp32_output=False,
+    outer_scale=None,
 ):
     """Tile pre-pass + matmul. ``epi`` > 0 runs the activation epilogue on
     the ``[gate; up]`` rows of ``w`` (``N % 64 == 0``) and returns
     ``[M, 1, N / 2]``; with it, ``row_map`` reads the sorted rows as
     ``x[row_map]`` in place. ``_EPI_OAI`` takes the gate rows in ``w`` and the
     up operand in ``up`` = ``(w, scales)``, ``limit`` = ``(alpha, limit,
-    beta)`` and ``expert_scales`` = ``(gate, up)``."""
+    beta)`` and ``expert_scales`` = ``(gate, up)``. ``fp32_output``
+    exposes NVFP4 accumulators. ``outer_scale`` applies a supplied FP32 scale
+    per sorted row before the NVFP4 BF16 store."""
     scan = _get_kernel("scan")
     kind = "affine" if mode == "affine" else "fp"
-    if row_map is not None and not epi:
+    if row_map is not None and not (epi or fp32_output):
         return None
-    if epi:
+    if outer_scale is not None:
+        kind = "nvfp4_scaled"
+    elif fp32_output:
+        kind = "nvfp4_f32"
+    elif epi:
         kind += "_oai" if epi == _EPI_OAI else "_act"
         if row_map is not None:
             kind += "_map"
@@ -1533,6 +1615,11 @@ def _launch(
             inputs.append(row_map)
     else:
         template.append(("ALIGN_N", N % _BN == 0))
+        if fp32_output:
+            template.append(("MAP", row_map is not None))
+            inputs.append(indices if row_map is None else row_map)
+        if outer_scale is not None:
+            inputs.append(outer_scale)
     template += [
         ("ALIGN_K", K % plan.bk == 0),
         ("BM", bm),
@@ -1551,7 +1638,7 @@ def _launch(
         grid=(tg_grid[0] * 32, tg_grid[1] * _WN, bm // 32),
         threadgroup=(32, _WN, bm // 32),
         output_shapes=[(M, 1, N // 2 if epi else N)],
-        output_dtypes=[x.dtype],
+        output_dtypes=[mx.float32 if fp32_output else x.dtype],
         **kw,
     )[0]
 
@@ -1879,6 +1966,32 @@ def sorted_gather_qmm(
         if not _checked(key, _self_test):
             return None
     return _launch(x, w, scales, biases, indices, group_size, bits, mode, plan, stream)
+
+
+def _sorted_nvfp4(x, w, scales, indices, *, row_map=None, outer_scale=None):
+    if mx.default_device() != mx.gpu or not supports(x, w, scales, None, indices, 16, 4, "nvfp4", row_map):
+        return None
+    from omlx.patches.m5_gather_qmm import _on_nax_host
+
+    if not _on_nax_host():
+        return None
+    plan = _plan(indices.size, w.shape[0], x.shape[-1], w.shape[1])
+    return _launch(x, w, scales, None, indices, 16, 4, "nvfp4", plan, None,
+                   row_map=row_map, fp32_output=outer_scale is None, outer_scale=outer_scale)
+
+
+def sorted_nvfp4_f32(x, w, scales, indices, *, row_map=None):
+    """Return FP32 NVFP4 accumulators for contiguous expert runs on M5."""
+    return _sorted_nvfp4(x, w, scales, indices, row_map=row_map)
+
+
+def sorted_nvfp4_scaled_bf16(x, w, scales, indices, outer_scale):
+    """Apply the per-route FP32 scale before storing the NVFP4 result in BF16."""
+    if x.dtype != mx.bfloat16 or outer_scale.dtype != mx.float32:
+        return None
+    if outer_scale.shape != (indices.size, 1, 1):
+        return None
+    return _sorted_nvfp4(x, w, scales, indices, outer_scale=outer_scale)
 
 
 def sorted_gather_qmm_swiglu(

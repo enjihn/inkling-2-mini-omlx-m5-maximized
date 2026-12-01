@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """Inkling 2 (``inkling2``) model registration for mlx-lm."""
 
@@ -5,6 +6,7 @@ from __future__ import annotations
 
 import importlib
 import logging
+import os
 import sys
 
 logger = logging.getLogger(__name__)
@@ -12,6 +14,13 @@ logger = logging.getLogger(__name__)
 _QUALNAME = "mlx_lm.models.inkling2"
 # Looped checkpoints have their own model_type and the same model.
 INKLING2_MODEL_TYPES = frozenset({"inkling2", "inkling2_loop"})
+
+
+def source_precision_enabled(model_type: str) -> bool:
+    return (
+        model_type == "inkling2_loop"
+        and os.environ.get("OMLX_INKLING2_SOURCE_PRECISION") == "1"
+    )
 
 
 def apply_inkling2_patch() -> bool:

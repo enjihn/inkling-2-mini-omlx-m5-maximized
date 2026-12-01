@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """
 Cache type registry for handler lookup.
@@ -16,6 +17,7 @@ from .type_handlers import (
     CacheTypeHandler,
     ChunkedKVCacheHandler,
     DefaultCacheHandler,
+    Inkling2LocalKVCacheHandler,
     KVCacheHandler,
     MiniMaxM3BatchKVCacheHandler,
     MiniMaxM3KVCacheHandler,
@@ -50,6 +52,7 @@ class CacheTypeRegistry:
         "KVCache": CacheType.KVCACHE,
         "ChunkedKVCache": CacheType.CHUNKED_KVCACHE,
         "RotatingKVCache": CacheType.ROTATING_KVCACHE,
+        "Inkling2LocalKVCache": CacheType.INKLING2_LOCAL_KVCACHE,
         # mlx-vlm MTP wraps target RotatingKVCache layers with rollback slack
         # during speculative decode. The live tensor/state representation is
         # still rotating-cache compatible and must route through the rotating
@@ -270,6 +273,7 @@ class CacheTypeRegistry:
 def _initialize_default_handlers() -> None:
     """Initialize default handlers on module load."""
     CacheTypeRegistry.register(KVCacheHandler())
+    CacheTypeRegistry.register(Inkling2LocalKVCacheHandler())
     CacheTypeRegistry.register(ChunkedKVCacheHandler())
     CacheTypeRegistry.register(RotatingKVCacheHandler())
     CacheTypeRegistry.register(ArraysCacheHandler())

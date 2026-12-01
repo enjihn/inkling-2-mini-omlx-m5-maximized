@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """
 VLM (Vision-Language Model) engine with continuous batching.
@@ -5250,6 +5251,7 @@ class VLMBatchedEngine(BaseEngine):
                 yield GenerationOutput(
                     text=text,
                     new_text=output.new_text,
+                    tokens=output.output_token_ids if output.finished else [],
                     prompt_tokens=output.prompt_tokens,
                     completion_tokens=output.completion_tokens,
                     finished=output.finished,

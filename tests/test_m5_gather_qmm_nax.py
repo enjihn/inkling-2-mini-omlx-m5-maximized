@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """Tests for the runtime-compiled NAX sorted gather_qmm (m5_gather_qmm_nax).
 
@@ -116,6 +117,43 @@ def _fp32_ref(x, wd, idx):
 # ---------------------------------------------------------------------------
 # Support gating (no GPU work)
 # ---------------------------------------------------------------------------
+
+
+def test_nvfp4_f32_gather_falls_back_on_cpu(monkeypatch):
+    monkeypatch.setattr(mx, "default_device", lambda: mx.cpu)
+    x = mx.zeros((16, 1, 128), dtype=mx.bfloat16)
+    w = mx.zeros((4, 64, 16), dtype=mx.uint32)
+    scales = mx.zeros((4, 64, 8), dtype=mx.uint8)
+    indices = mx.zeros((16,), dtype=mx.uint32)
+    assert nax.sorted_nvfp4_f32(x, w, scales, indices) is None
+
+
+def test_nvfp4_scaled_store_falls_back_on_cpu(monkeypatch):
+    monkeypatch.setattr(mx, "default_device", lambda: mx.cpu)
+    x = mx.zeros((16, 1, 128), dtype=mx.bfloat16)
+    w = mx.zeros((4, 64, 16), dtype=mx.uint32)
+    scales = mx.zeros((4, 64, 8), dtype=mx.uint8)
+    indices = mx.zeros((16,), dtype=mx.uint32)
+    outer = mx.ones((16, 1, 1), dtype=mx.float32)
+    assert nax.sorted_nvfp4_scaled_bf16(x, w, scales, indices, outer) is None
+
+
+@needs_nax
+@pytest.mark.parametrize("mapped", [False, True])
+def test_nvfp4_f32_gather_matches_reference_before_outer_scale(mapped):
+    indices = mx.repeat(mx.arange(4, dtype=mx.uint32), 16)
+    normal = ((mx.arange(16 * 128).reshape(16, 1, 128) % 23) - 11) * 0.125
+    row_map = (mx.arange(indices.size, dtype=mx.uint32) * 3) % 16
+    if not mapped:
+        normal = normal[row_map]
+        row_map = None
+    words = mx.full((4, 64, 16), 0x12456213, dtype=mx.uint32)
+    scales = mx.full((4, 64, 8), 59, dtype=mx.uint8)
+    actual = nax.sorted_nvfp4_f32(normal.astype(mx.bfloat16), words, scales, indices, row_map=row_map)
+    reference = _stock_sorted(normal if row_map is None else normal[row_map], words, scales, None,
+                              indices, "nvfp4", 4, 16)
+    assert actual is not None and actual.dtype == mx.float32
+    assert mx.array_equal(actual, reference).item()
 
 
 def test_supports_gating():

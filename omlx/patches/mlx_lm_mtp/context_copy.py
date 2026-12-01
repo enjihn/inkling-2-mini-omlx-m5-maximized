@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """Context-copy drafts for Lightning MTP (prompt lookup).
 
@@ -60,9 +61,10 @@ class ContextCopy:
     contiguous ascending run. Tokens appended later go into a dict.
     """
 
-    def __init__(self, wide_window: bool = False) -> None:
-        """``wide_window``: the target verifies 16-row windows (MAX_COPY + 1)."""
+    def __init__(self, wide_window: bool = False, *, wide_limit: int | None = None) -> None:
+        """Configure the longest copy supported by this target's verify window."""
         self._wide_window = wide_window
+        self._wide_limit = wide_limit
         self._ids: List[int] = []
         self._sorted_keys = np.zeros(0, dtype=np.int64)
         self._sorted_ends = np.zeros(0, dtype=np.int64)
@@ -144,7 +146,8 @@ class ContextCopy:
         if best_len < _ENTER_MATCH:
             return []
         verbatim = self._wide_window and self._wide and best_len == _MAX_MATCH
-        take = min(limit, MAX_COPY if verbatim else _NARROW_COPY)
+        wide_limit = MAX_COPY if self._wide_limit is None else self._wide_limit
+        take = min(limit, wide_limit if verbatim else _NARROW_COPY)
         copied = ids[best_end + 1 : best_end + 1 + take]
         return copied if len(copied) >= _MIN_COPY else []
 

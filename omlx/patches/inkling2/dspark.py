@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """Bundled DSpark drafter for Inkling 2 (``mtp.safetensors``).
 
@@ -23,7 +24,7 @@ from typing import Any
 import mlx.core as mx
 import mlx.nn as nn
 
-from . import INKLING2_MODEL_TYPES
+from . import INKLING2_MODEL_TYPES, source_precision_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -223,9 +224,15 @@ class Inkling2MarkovHead(nn.Module):
     def prepare_block(self, draft_hidden, context, lengths, uids) -> None:
         """Reset the RNN for a new block; refresh each row's committed taps."""
         rows = []
-        for index, (uid, n) in enumerate(zip(uids, lengths)):
-            if n:
-                last = context[index : index + 1, n - 1 : n]
+        for index, (uid, length) in enumerate(zip(uids, lengths)):
+            row = context[index : index + 1]
+            if isinstance(length, mx.array):
+                # A predraft knows that at least its anchor committed, but the
+                # exact count is still on the GPU.
+                last = mx.take(row, length - 1, axis=1)
+            else:
+                last = row[:, length - 1 : length] if length else None
+            if last is not None:
                 self._f_rnn[uid] = mix_rmsnorm(
                     last, self._alpha, self.dflare_norm.weight, self._eps
                 )[0]
@@ -271,6 +278,7 @@ class Inkling2MarkovHead(nn.Module):
 class Inkling2DSparkModel(nn.Module):
     # The context rows are the raw target taps; each layer projects its own mix.
     raw_context = True
+    requires_seeded_prefix_context = True
 
     def __init__(self, config: Inkling2DSparkConfig):
         super().__init__()
@@ -323,18 +331,21 @@ _DRAFT_QUANT = {"group_size": 64, "bits": 8}
 
 def load_inkling2_dspark_model(model_path: str | Path) -> Inkling2DSparkModel:
     path = Path(model_path)
-    config = Inkling2DSparkConfig.from_target_config(
-        json.loads((path / "config.json").read_text())
-    )
+    target_config = json.loads((path / "config.json").read_text())
+    config = Inkling2DSparkConfig.from_target_config(target_config)
     model = Inkling2DSparkModel(config)
     weights = mx.load(str(path / DRAFT_FILENAME))
     model.load_weights(list(weights.items()), strict=True)
-    nn.quantize(
-        model,
-        **_DRAFT_QUANT,
-        class_predicate=lambda p, m: isinstance(m, nn.Linear)
-        and p.startswith("layers."),
-    )
+    if not (
+        source_precision_enabled(target_config.get("model_type", ""))
+        and not target_config.get("quantization")
+    ):
+        nn.quantize(
+            model,
+            **_DRAFT_QUANT,
+            class_predicate=lambda p, m: isinstance(m, nn.Linear)
+            and p.startswith("layers."),
+        )
     mx.eval(model.parameters())
     return model
 

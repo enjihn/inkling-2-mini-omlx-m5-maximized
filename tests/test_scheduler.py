@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """
 Tests for Scheduler module.
@@ -9288,6 +9289,60 @@ def test_image_prefix_cache_requires_complete_image_span(
         scheduler.paged_cache_manager.delete_block_table.assert_called_once_with(
             request.request_id
         )
+
+
+@pytest.mark.parametrize(
+    "seed, history_rows, expected",
+    [(25, 0, 4), (25, 2, 4), (25, 3, 7), (None, 0, 7)],
+)
+def test_seeded_dspark_prefix_replays_missing_draft_context(
+    mock_model, mock_tokenizer, monkeypatch, seed, history_rows, expected
+):
+    from omlx.cache.paged_cache import BlockTable
+    from omlx.speculative.dflash.drafter import DFlashDrafter, _KeptContext
+
+    draft_model = SimpleNamespace(
+        config=SimpleNamespace(target_layer_ids=[1]),
+        layers=[SimpleNamespace(self_attn=SimpleNamespace())],
+        requires_seeded_prefix_context=True,
+    )
+    drafter = DFlashDrafter(
+        draft_model, block_size=4, source_path="test", window_size=4
+    )
+    monkeypatch.setattr(scheduler_module, "_block_drafter_for", lambda model: drafter)
+    tokens = list(range(8))
+    if history_rows:
+        drafter._kept["previous"] = _KeptContext(
+            tokens, mx.zeros((1, history_rows, 1)), 7
+        )
+
+    scheduler = Scheduler(model=mock_model, tokenizer=mock_tokenizer)
+    scheduler.block_aware_cache = MagicMock()
+    scheduler.paged_cache_manager = MagicMock()
+    scheduler.paged_cache_manager.allocated_blocks = {
+        1: SimpleNamespace(token_count=4), 2: SimpleNamespace(token_count=3),
+    }
+    scheduler._model_has_unreconstructible_cache = lambda: False
+    table = BlockTable(request_id="inkling-seed", block_ids=[1, 2], num_tokens=7)
+    scheduler.block_aware_cache.fetch_cache.return_value = (table, tokens[7:])
+    scheduler.block_aware_cache.reconstruct_cache.return_value = [KVCache()]
+    request = Request(
+        request_id="inkling-seed",
+        prompt=tokens,
+        sampling_params=SamplingParams(temperature=1.0, seed=seed),
+    )
+
+    scheduler.add_request(request)
+    scheduler._prepare_prefix_cache_for_request(request)
+
+    assert request.cached_tokens == expected
+    assert request.remaining_tokens == tokens[expected:]
+    if expected == 4:
+        assert table.block_ids == [1]
+        scheduler.paged_cache_manager.free_block.assert_called_once_with(2)
+    else:
+        assert table.block_ids == [1, 2]
+        scheduler.paged_cache_manager.free_block.assert_not_called()
 
 
 def test_external_prefill_keeps_image_prefix_atomic(mock_model, mock_tokenizer):

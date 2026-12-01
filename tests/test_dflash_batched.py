@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 """Batched DFlash drafter: ring context, batched forward oracle, scheduler hooks."""
 
 from __future__ import annotations
@@ -301,6 +302,44 @@ def test_batched_forward_matches_rows_drafted_alone(make_drafter, window):
     # the window on the long segments.
     assert batched.context_length(0) == sum(rows[0][0] for rows in plan if 0 in rows)
     assert batched.context_length(2) == sum(rows[2][0] for rows in plan if 2 in rows)
+
+
+@pytest.mark.parametrize("committed_rows", [1, 2, 4])
+def test_inkling_predraft_markov_uses_last_committed_row(committed_rows):
+    from omlx.patches.inkling2.dspark import (
+        Inkling2DSparkConfig,
+        Inkling2DSparkModel,
+        mix_rmsnorm,
+        wrap_inkling2_dspark,
+    )
+
+    config = Inkling2DSparkConfig(
+        hidden_size=HIDDEN, num_hidden_layers=1, num_attention_heads=4,
+        num_key_value_heads=2, head_dim=8, intermediate_size=48,
+        rms_norm_eps=1e-6, rope_theta=10000.0, local_layer_ids=[0],
+        sliding_window=WINDOW, block_size=BLOCK, markov_rank=8,
+        target_layer_ids=TARGET_LAYER_IDS, vocab_size=VOCAB,
+        unpadded_vocab_size=VOCAB, final_logit_softcapping=30.0,
+    )
+    target = _tiny_target().language_model
+    target.model.embed = target.model.embed_tokens
+    target.model.embed_norm = nn.RMSNorm(HIDDEN)
+    model = Inkling2DSparkModel(config).bind(target)
+    drafter = wrap_inkling2_dspark(model, "tiny", depth=2, fixed=True)
+    state = SimpleNamespace(uid=0)
+    drafter.seed(state.uid, _captured(1, seed=181))
+    captured = _captured(4, seed=182)
+    cut = committed_rows - 1
+    last = mx.concatenate([tap[:, cut : cut + 1] for tap in captured], axis=-1)
+    markov = model.markov_head
+    expected = mix_rmsnorm(
+        last, markov._alpha, markov.dflare_norm.weight, config.rms_norm_eps
+    )[0]
+
+    assert drafter.predraft(
+        None, state, captured, mx.array([committed_rows]), mx.array([5])
+    )
+    assert mx.array_equal(markov._rows_f, expected).item()
 
 
 def test_predraft_adopt_matches_drafting_committed_rows():

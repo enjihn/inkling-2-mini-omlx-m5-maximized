@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """
 Cache type handlers for different KV cache implementations.
@@ -32,6 +33,7 @@ class CacheType(Enum):
     KVCACHE = "KVCache"
     CHUNKED_KVCACHE = "ChunkedKVCache"
     ROTATING_KVCACHE = "RotatingKVCache"
+    INKLING2_LOCAL_KVCACHE = "Inkling2LocalKVCache"
     BATCH_KVCACHE = "BatchKVCache"
     BATCH_ROTATING_KVCACHE = "BatchRotatingKVCache"
     ARRAYS_CACHE = "ArraysCache"
@@ -461,6 +463,69 @@ class KVCacheHandler(CacheTypeHandler):
         # (all blocks are stored with the same layer_meta_states).
         cache.offset = keys.shape[2]
 
+        return cache
+
+
+class Inkling2LocalKVCacheHandler(KVCacheHandler):
+    """Persist the physical ring and its absolute frontier at a block boundary."""
+
+    @property
+    def cache_type(self) -> CacheType:
+        return CacheType.INKLING2_LOCAL_KVCACHE
+
+    @property
+    def supports_block_slicing(self) -> bool:
+        return False
+
+    def get_state_axis_info(self) -> tuple[CacheStateAxisInfo, ...]:
+        return (
+            CacheStateAxisInfo(name="keys", sequence_axis=2, sliceable=False),
+            CacheStateAxisInfo(name="values", sequence_axis=2, sliceable=False),
+        )
+
+    def serialize_state(self, cache_obj: Any) -> tuple[Any, ...]:
+        # Chronological attention views omit the slots reserved for rollback.
+        return cache_obj.keys, cache_obj.values
+
+    def serialize_meta_state(self, cache_obj: Any) -> tuple[Any, ...]:
+        return cache_obj.offset, cache_obj.window, cache_obj.capacity, cache_obj._oldest
+
+    def _get_meta_state_keys(self) -> tuple[str, ...]:
+        return "offset", "window", "capacity", "oldest"
+
+    def extract_state(self, cache_obj: Any) -> dict[str, Any]:
+        state = super().extract_state(cache_obj)
+        return {**state, "meta_state": self.serialize_meta_state(cache_obj), "is_full_state": True}
+
+    def get_seq_len(self, state: dict[str, Any]) -> int:
+        return state.get("offset", 0)
+
+    def slice_state(self, state: dict[str, Any], start_idx: int, end_idx: int) -> dict[str, Any]:
+        return dict(state)
+
+    def concatenate_states(self, states: list[dict[str, Any]]) -> dict[str, Any]:
+        return dict(states[-1]) if states else {}
+
+    def reconstruct_cache(self, state: dict[str, Any], meta_state: tuple | None = None) -> Any:
+        from ..patches.inkling2.cache import Inkling2LocalKVCache
+
+        metadata = state.get("meta_state") if meta_state is None else meta_state
+        if not isinstance(metadata, (tuple, list)) or len(metadata) != 4:
+            return None
+        try:
+            offset, window, capacity, oldest = map(int, metadata)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        keys, values = state.get("keys"), state.get("values")
+        if (
+            getattr(keys, "ndim", None) != 4 or keys.shape != getattr(values, "shape", None)
+            or keys.shape[0] != 1 or keys.shape[2] != capacity
+            or not 0 < window <= capacity or offset < 0
+            or not max(0, offset - capacity) <= oldest <= max(0, offset - window)
+        ):
+            return None
+        cache = Inkling2LocalKVCache(window, capacity - window)
+        cache.state = (keys, values, offset, window, capacity, oldest)
         return cache
 
 

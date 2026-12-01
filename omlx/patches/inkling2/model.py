@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """Inkling 2 model (mlx-lm module registered as ``inkling2``).
 
@@ -17,6 +18,7 @@
 from __future__ import annotations
 
 import math
+import os
 import weakref
 from dataclasses import dataclass, field
 from types import SimpleNamespace
@@ -27,8 +29,16 @@ import mlx.nn as nn
 from mlx_lm.models.base import BaseModelArgs
 from mlx_lm.models.cache import ArraysCache, CacheList, KVCache
 
-from . import kernels
-from .loader import sanitize_weights
+from . import kernels, source_precision_enabled
+from .cache import Inkling2LocalKVCache
+from .loader import is_original_layout, sanitize_weights
+from .ring_verify import VerifyRing
+from .shared_experts import shared_down
+from .shared_experts import shared_experts as shared_nvfp4_experts
+from .shared_mxfp8 import shared_down as shared_mxfp8_down
+from .verify_kv import convolve as convolve_verify_kv
+from .verify_output import project_residual, reduce_expert_output, reduce_sorted_expert_output
+from .verify_query import clip_query_and_relative
 from .vision import VisionArgs, VisionTower
 
 _NVFP4 = {"group_size": 16, "bits": 4, "mode": "nvfp4"}
@@ -151,24 +161,43 @@ def _l2_clip(x: mx.array, scale: mx.array, threshold: mx.array) -> mx.array:
 
 
 @mx.compile
-def _softcapped_swiglu(gate: mx.array, up: mx.array, gcap: mx.array, ucap: mx.array):
+def _softcapped_swiglu(
+    gate: mx.array, up: mx.array, gcap: mx.array, ucap: mx.array, gamma=None
+):
     dtype = gate.dtype
     gate = gate.astype(mx.float32)
     up = up.astype(mx.float32)
     out = mx.tanh(gate / gcap) * gcap * mx.sigmoid(gate) * (mx.tanh(up / ucap) * ucap)
+    if gamma is not None:
+        out = out * gamma
     return out.astype(dtype)
 
 
-def _gather_sort(x, indices):
+def _gather_sort(x, indices, *, gather_inputs=True):
     *_, m = indices.shape
     indices = indices.flatten()
     order = mx.argsort(indices)
     inv_order = mx.argsort(order)
-    return x.flatten(0, -3)[order // m], indices[order], inv_order
+    rows = x.flatten(0, -3)
+    if gather_inputs:
+        rows = rows[order // m]
+    return rows, indices[order], inv_order, order
 
 
 def _scatter_unsort(x, inv_order, shape):
     return mx.unflatten(x[inv_order], 0, shape)
+
+
+def _decode_row_matmul(x, weight):
+    """Keep the decode row count in each batch, with zero-stride weights."""
+    weight = mx.broadcast_to(weight[..., None, :, :], (*x.shape[:-1], *weight.shape[-2:]))
+    return (x[..., None, :] @ weight).squeeze(-2)
+
+
+def _decode_linear(projection, x, independent):
+    if independent:
+        return _decode_row_matmul(x, projection.weight.T)
+    return projection(x)
 
 
 def expert_quant_spec(fmt) -> dict:
@@ -229,6 +258,14 @@ class ExpertProj(nn.Module):
         self.mode = spec["mode"]
         self.bits = spec["bits"]
         self.group_size = spec["group_size"]
+        self._fused_nvfp4 = os.environ.get("OMLX_INKLING2_FUSED_NVFP4") == "1"
+        self._short_nvfp4 = os.environ.get("OMLX_INKLING2_SHORT_NVFP4") == "1"
+        self._nax_prefill = (
+            os.environ.get("OMLX_INKLING2_NAX_PREFILL") == "1"
+            and os.environ.get("MLX_ENABLE_TF32") == "0"
+        )
+        self._wide_nvfp4_prefill = os.environ.get("OMLX_INKLING2_WIDE_NVFP4_PREFILL") == "1"
+        self._scaled_nvfp4_store = os.environ.get("OMLX_INKLING2_SCALED_NVFP4_DOWN_STORE") == "1"
         packed_dims = in_dims * self.bits // 32
         groups = in_dims // self.group_size
         self.weight = mx.zeros((experts, out_dims, packed_dims), dtype=mx.uint32)
@@ -264,6 +301,64 @@ class ExpertProj(nn.Module):
             sorted_indices=sorted_indices,
         )
 
+    def source_forward(self, x, idx, sorted_indices, *, input_rows=None):
+        """Quantize activations and round once, after the projection scales."""
+        if self.mode == "nvfp4":
+            use_nax = (
+                self._nax_prefill and sorted_indices and idx.size >= 2048
+                and x.dtype == mx.bfloat16 and x.shape[-1] in (1152, 2304)
+                and self.weight.shape[:2] == (128, 2304)
+            )
+            prepare = (
+                kernels.nvfp4_gather_input_fused if self._fused_nvfp4
+                else kernels.nvfp4_gather_input
+            )
+            wide_down = use_nax and self._wide_nvfp4_prefill and self._fused_nvfp4 and x.shape[-1] == 1152
+            if wide_down:
+                normalized_rows, amax = prepare(x, wide_down=True)
+            else:
+                normalized_rows, amax = prepare(x)
+            y = None
+            if use_nax:
+                from omlx.patches.m5_gather_qmm_nax import sorted_nvfp4_f32, sorted_nvfp4_scaled_bf16
+
+                # The normalized NVFP4 values fit exactly in BF16. Keep the
+                # dot products in FP32 until after both outer scales.
+                compact = normalized_rows.astype(mx.bfloat16)
+                if wide_down and self._scaled_nvfp4_store and input_rows is None:
+                    outer = (amax * self.post_scale(idx)[..., None, None]) * (1.0 / 1536.0)
+                    scaled = sorted_nvfp4_scaled_bf16(compact, self.weight, self.scales, idx, outer)
+                    if scaled is not None:
+                        return scaled
+                y = sorted_nvfp4_f32(
+                    compact, self.weight, self.scales, idx, row_map=input_rows,
+                )
+            if input_rows is not None:
+                amax = amax[input_rows]
+                if y is None:
+                    normalized_rows = normalized_rows[input_rows]
+            if (
+                self._short_nvfp4
+                and not sorted_indices
+                and mx.default_device() == mx.gpu
+                and x.dtype == mx.bfloat16
+                and x.ndim == 4
+                and x.shape[1] in (1, 8)
+                and x.shape[-1] in (1152, 2304)
+                and idx.shape == (1, 8)
+            ):
+                return kernels.nvfp4_short_routed_projection(
+                    normalized_rows, amax, self.weight, self.scales, self.global_scale, idx
+                )
+            if y is None:
+                y = self(normalized_rows, idx, sorted_indices)
+            # The input and weight outer scales both belong to this GEMM.
+            w_outer = self.post_scale(idx)[..., None, None]
+            outer = (amax * w_outer) * (1.0 / 1536.0)
+            return (y * outer).astype(x.dtype)
+        quantized_rows = kernels.mxfp8_gather_input(x)
+        return self(quantized_rows, idx, sorted_indices).astype(x.dtype)
+
 
 class Inkling2Experts(nn.Module):
     """Routed experts. ``w13`` keeps the checkpoint's interleaved
@@ -277,14 +372,45 @@ class Inkling2Experts(nn.Module):
         self.w2 = ExpertProj(e, h, i, w2_spec)
         self._gcap = mx.array(args.mlp_gate_softcap, dtype=mx.float32)
         self._ucap = mx.array(args.mlp_up_softcap, dtype=mx.float32)
+        self._source_precision = False
 
-    def __call__(self, x: mx.array, inds: mx.array, weights: mx.array) -> mx.array:
+    def _source_down(self, x, inds, weights, *, sort):
+        """Return down-projection rows before restoring their original order."""
         xe = mx.expand_dims(x, (-2, -3))
-        do_sort = inds.size >= 64
         idx = inds
         inv = None
+        input_rows = None
+        # Each sorted gate/up route from a token shares its NVFP4 activation.
+        # Keep the existing short-row preparation path for decode and verify.
+        prepare_once = (
+            sort and self.w13.mode == "nvfp4"
+            and x.shape[-2] >= 256
+        )
+        if sort:
+            xe, idx, inv, order = _gather_sort(xe, inds, gather_inputs=not prepare_once)
+            if prepare_once:
+                input_rows = order // inds.shape[-1]
+        y = self.w13.source_forward(xe, idx, sort, input_rows=input_rows)
+        gamma = weights.reshape(-1)[order] if sort else weights
+        act = _softcapped_swiglu(
+            y[..., 0::2], y[..., 1::2], self._gcap, self._ucap,
+            gamma[..., None, None],
+        )
+        return self.w2.source_forward(act, idx, sort), inv
+
+    def __call__(
+        self, x: mx.array, inds: mx.array, weights: mx.array, *, sort: bool | None = None
+    ) -> mx.array:
+        do_sort = inds.size >= 64 if sort is None else sort
+        if self._source_precision:
+            z, inv = self._source_down(x, inds, weights, sort=do_sort)
+            if do_sort:
+                z = _scatter_unsort(z, inv, inds.shape)
+            return mx.sum(z.squeeze(-2).astype(mx.float32), axis=-2).astype(x.dtype)
+        xe = mx.expand_dims(x, (-2, -3))
+        idx = inds
         if do_sort:
-            xe, idx, inv = _gather_sort(xe, inds)
+            xe, idx, inv, _ = _gather_sort(xe, inds)
         y = self.w13(xe, idx, do_sort)
         s13 = self.w13.post_scale(idx)
         if s13 is not None:
@@ -311,17 +437,48 @@ class Inkling2MoE(nn.Module):
         )
         self.router_bias = mx.zeros((args.n_routed_experts,), dtype=mx.float32)
         self.experts = Inkling2Experts(args, w13_spec, w2_spec)
+        nvfp4 = os.environ.get("OMLX_INKLING2_SHARED_NVFP4_VERIFY") == "1"
+        mxfp8 = os.environ.get("OMLX_INKLING2_SHARED_MXFP8_VERIFY") == "1"
+        shared_verify = (
+            (nvfp4 or mxfp8) and os.environ.get("MLX_ENABLE_TF32") == "0"
+            and (args.hidden_size, args.intermediate_size, args.n_routed_experts, self.top_k)
+            == (2304, 1152, 128, 8)
+            and kernels.supports_local_loop_projection()
+        )
+        self._shared_nvfp4_verify = nvfp4 and shared_verify
+        self._shared_mxfp8_verify = mxfp8 and shared_verify
 
-    def route(self, x: mx.array):
-        logits = x.astype(mx.float32) @ self.router_weight.T
+    def route(self, x: mx.array, independent=False):
+        x = x.astype(mx.float32)
+        weight = self.router_weight.T
+        logits = _decode_row_matmul(x, weight) if independent else x @ weight
         return kernels.route_topk(
             logits, self.router_bias, self.top_k, self.route_scale
         )
 
-    def __call__(self, x: mx.array) -> mx.array:
+    def _can_share_experts(self, x, independent, mode):
+        return (
+            independent and x.shape in ((1, 3, 2304), (1, 4, 2304))
+            and x.dtype == mx.bfloat16 and mx.default_device() == mx.gpu
+            and self.experts._source_precision
+            and self.experts.w13.mode == self.experts.w2.mode == mode
+        )
+
+    def can_share_nvfp4(self, x, independent):
+        return self._shared_nvfp4_verify and self._can_share_experts(x, independent, "nvfp4")
+
+    def can_share_mxfp8(self, x, independent):
+        return self._shared_mxfp8_verify and self._can_share_experts(x, independent, "mxfp8")
+
+    def __call__(self, x: mx.array, independent=False) -> mx.array:
         shape = x.shape
         flat = x.reshape(-1, shape[-1])
-        inds, w = self.route(flat)
+        inds, w = self.route(flat, independent)
+        if self.can_share_nvfp4(x, independent):
+            return shared_nvfp4_experts(self.experts, flat, inds, w).reshape(shape)
+        if self.can_share_mxfp8(x, independent):
+            down = shared_mxfp8_down(self.experts, flat, inds, w)
+            return mx.sum(down.squeeze(-2).astype(mx.float32), axis=-2).astype(x.dtype).reshape(shape)
         return self.experts(flat, inds, w).reshape(shape)
 
 
@@ -341,7 +498,7 @@ class AttnResQuery(nn.Module):
         return kernels.attn_res_mix(blocks, partial_n, self.query, self.scale)
 
 
-def _mix_messages(x, message, down, gain_forget):
+def _mix_messages(x, message, down, gain_forget, independent=False):
     """Loop controllers: ``(1 - tanh(forget)) * x + tanh(gain) * message``.
 
     ``x`` and ``message`` are [N, B, L, H] FP32, one row per controlled input.
@@ -356,9 +513,12 @@ def _mix_messages(x, message, down, gain_forget):
     # dependent kernel, so prefill chunking would change the result.
     z = mx.stack([_unit_rms(x), _unit_rms(message)], axis=1)
     z = z.astype(mx.bfloat16).astype(mx.float32).reshape(2 * n, rows, hidden)
-    low = (z @ down.reshape(2 * n, hidden, -1)).reshape(n, 2, rows, -1).sum(axis=1)
+    down = down.reshape(2 * n, hidden, -1)
+    low = _decode_row_matmul(z, down) if independent else z @ down
+    low = low.reshape(n, 2, rows, -1).sum(axis=1)
     low = low.astype(mx.bfloat16).astype(mx.float32)
-    gates = (low @ gain_forget).reshape(n, b, length, 2 * hidden)
+    gates = _decode_row_matmul(low, gain_forget) if independent else low @ gain_forget
+    gates = gates.reshape(n, b, length, 2 * hidden)
     gain = mx.tanh(gates[..., :hidden])
     forget = mx.tanh(gates[..., hidden:])
     return (1.0 - forget) * x + gain * message
@@ -413,6 +573,15 @@ class Inkling2Attention(nn.Module):
             args.swa_num_key_value_heads if self.sliding else args.num_key_value_heads
         )
         self.window = args.sliding_window_size if self.sliding else 0
+        self._verify_row_attention = os.environ.get("OMLX_INKLING2_VERIFY_ROW_ATTENTION") == "1"
+        self._shared_global_verify = (
+            not self.sliding and os.environ.get("OMLX_INKLING2_SHARED_GLOBAL_VERIFY") == "1"
+        )
+        self._pipelined_global_verify = (
+            self._shared_global_verify
+            and os.environ.get("OMLX_INKLING2_PIPELINED_GLOBAL_VERIFY") == "1"
+            and os.environ.get("MLX_ENABLE_TF32") == "0"
+        )
         self.rel_extent = args.sliding_window_size if self.sliding else args.rel_extent
         self.d_rel = args.d_rel
         self.scale = self.head_dim**-0.5
@@ -439,6 +608,23 @@ class Inkling2Attention(nn.Module):
             self.k_static = mx.zeros((self.conv_k, self.dkv))
             self.v_static = mx.zeros((self.conv_k, self.dkv))
         self._cuts = list(_cumsum(splits[:-1]))
+        self._selective_loop_projection = (
+            self.sliding
+            and os.environ.get("OMLX_INKLING2_SELECTIVE_LOOP_PROJECTION") == "1"
+            and kernels.supports_local_loop_projection()
+        )
+        self._fused_kv_verify = (
+            self.sliding and (self.n_kv, self.head_dim, self.conv_k) == (8, 128, 4)
+            and os.environ.get("OMLX_INKLING2_FUSED_KV_VERIFY") == "1"
+            and os.environ.get("MLX_ENABLE_TF32") == "0"
+            and kernels.supports_local_loop_projection()
+        )
+        self._fused_attention_inputs = (
+            (self.n_heads, self.n_kv, self.head_dim, self.d_rel, self.conv_k) == (24, 8, 128, 16, 4)
+            and os.environ.get("OMLX_INKLING2_FUSED_ATTENTION_INPUTS") == "1"
+            and os.environ.get("MLX_ENABLE_TF32") == "0"
+            and kernels.supports_local_loop_projection()
+        )
         self.o_proj = nn.Linear(dq, h, bias=False)
         self.q_scale = mx.ones((self.n_heads, self.head_dim))
         self.r_scale = mx.ones((self.n_heads, self.d_rel))
@@ -462,62 +648,105 @@ class Inkling2Attention(nn.Module):
         )
         return tau.reshape(-1, length, 1, 1)
 
-    def project(self, xq, xk, xv, ks, vs, tau):
+    def project(self, xq, xk, xv, ks, vs, tau, independent=False):
         """Projections, short convs and clips. Returns head-major q/k/v, the
         relative bias [B, L, H, R], gate, sink and the next conv states."""
         b, length, _ = xq.shape
         dkv = self.dkv
+        fused_kv = False
+        fuse_inputs = (
+            self._fused_attention_inputs and independent and b == 1 and mx.default_device() == mx.gpu
+        )
         if self.sliding:
             if xk is None:
-                q, k, v, r, gate, sink = mx.split(self.in_proj(xq), self._cuts, axis=-1)
+                projected = _decode_linear(self.in_proj, xq, independent)
+                q, k, v, r, gate, sink = mx.split(projected, self._cuts, axis=-1)
+            elif (
+                self._selective_loop_projection and independent and b == 1
+                and 2 <= length <= 8 and xq.dtype == mx.bfloat16
+                and isinstance(self.in_proj, nn.Linear)
+                and self.in_proj.weight.dtype == mx.bfloat16
+                and self.in_proj.weight.shape == (8600, 2304)
+                and self._cuts[:3] == [3072, 4096, 5120]
+            ):
+                projected = kernels.local_loop_projection(
+                    xq, xk, xv, self.in_proj.weight, self._cuts
+                )
+                q, k, v, r, gate, sink = mx.split(projected, self._cuts, axis=-1)
             else:
                 # Looped passes give q, k and v their own inputs; one stacked
                 # projection serves all three.
-                pq, pk, pv = mx.split(
-                    self.in_proj(mx.concatenate([xq, xk, xv], axis=0)), 3, axis=0
-                )
+                x = mx.concatenate([xq, xk, xv], axis=0)
+                if independent:
+                    # The one-token loop projects its three inputs as one M=3 matmul.
+                    weight = self.in_proj.weight.T
+                    weight = mx.broadcast_to(weight, (length, *weight.shape))
+                    projected = (x.swapaxes(0, 1) @ weight).swapaxes(0, 1)
+                else:
+                    projected = self.in_proj(x)
+                pq, pk, pv = mx.split(projected, 3, axis=0)
                 q, _, _, r, gate, sink = mx.split(pq, self._cuts, axis=-1)
                 k = pk[..., self._cuts[0] : self._cuts[1]]
                 v = pv[..., self._cuts[1] : self._cuts[2]]
-            k, ks = _static_conv(k, self.k_conv, ks, self._sconv_scale)
-            v, vs = _static_conv(v, self.v_conv, vs, self._sconv_scale)
+            fused_kv = (
+                self._fused_kv_verify and independent and b == 1 and length in (3, 4)
+                and mx.default_device() == mx.gpu and xq.dtype == k.dtype == v.dtype == mx.bfloat16
+                and self.k_conv.dtype == self.v_conv.dtype == mx.bfloat16
+                and ks is not None and vs is not None
+                and ks.shape == vs.shape == (1, 3, 1024) and ks.dtype == vs.dtype == mx.float32
+            )
+            if fused_kv:
+                k, v, ks, vs = convolve_verify_kv(
+                    k, v, self.k_conv, self.v_conv, ks, vs, self._sconv_scale, self._qk_clip,
+                )
+            else:
+                k, ks = _static_conv(k, self.k_conv, ks, self._sconv_scale)
+                v, vs = _static_conv(v, self.v_conv, vs, self._sconv_scale)
         else:
-            q, r, gate, sink = mx.split(self.q_proj(xq), self._cuts, axis=-1)
-            kp = self.k_proj(xk)
-            vp = self.v_proj(xv)
-            k, ks = _dynamic_conv(
-                kp[..., :dkv],
-                kp[..., dkv:],
-                self.k_static,
-                ks,
-                self.n_kv,
-                self._dconv_scale,
+            projected = _decode_linear(self.q_proj, xq, independent)
+            q, r, gate, sink = mx.split(projected, self._cuts, axis=-1)
+            kp = _decode_linear(self.k_proj, xk, independent)
+            vp = _decode_linear(self.v_proj, xv, independent)
+            fused_kv = (
+                fuse_inputs and length in (3, 4)
+                and kp.dtype == vp.dtype == self.k_static.dtype == self.v_static.dtype == mx.bfloat16
+                and ks is not None and vs is not None
+                and ks.shape == vs.shape == (1, 3, dkv) and ks.dtype == vs.dtype == mx.float32
             )
-            v, vs = _dynamic_conv(
-                vp[..., :dkv],
-                vp[..., dkv:],
-                self.v_static,
-                vs,
-                self.n_kv,
-                self._dconv_scale,
-            )
-        q = _l2_clip(
-            q.reshape(b, length, self.n_heads, self.head_dim),
-            self.q_scale,
-            self._qk_clip,
+            if fused_kv:
+                k, v, ks, vs = convolve_verify_kv(
+                    kp, vp, self.k_static, self.v_static, ks, vs, self._dconv_scale,
+                    self._qk_clip, dynamic=True,
+                )
+            else:
+                k, ks = _dynamic_conv(
+                    kp[..., :dkv], kp[..., dkv:], self.k_static, ks, self.n_kv, self._dconv_scale,
+                )
+                v, vs = _dynamic_conv(
+                    vp[..., :dkv], vp[..., dkv:], self.v_static, vs, self.n_kv, self._dconv_scale,
+                )
+        fused_query = (
+            fuse_inputs and self.sliding and length in (3, 4)
+            and q.dtype == r.dtype == self.q_scale.dtype == self.r_scale.dtype == mx.bfloat16
         )
-        k = _l2_clip(
-            k.reshape(b, length, self.n_kv, self.head_dim), self._one, self._qk_clip
-        )
-        v = _unit_rms(v.reshape(b, length, self.n_kv, self.head_dim).astype(mx.float32))
-        v = v.astype(xq.dtype)
-        r = _l2_clip(
-            r.reshape(b, length, self.n_heads, self.d_rel), self.r_scale, self._r_clip
-        )
+        if fused_query:
+            q, r = clip_query_and_relative(q, r, self.q_scale, self.r_scale, self._qk_clip, self._r_clip)
+        else:
+            q = _l2_clip(q.reshape(b, length, self.n_heads, self.head_dim), self.q_scale, self._qk_clip)
+        k = k.reshape(b, length, self.n_kv, self.head_dim)
+        v = v.reshape(b, length, self.n_kv, self.head_dim)
+        if not fused_kv:
+            k = _l2_clip(k, self._one, self._qk_clip)
+            v = _unit_rms(v.astype(mx.float32)).astype(xq.dtype)
+        if not fused_query:
+            r = _l2_clip(r.reshape(b, length, self.n_heads, self.d_rel), self.r_scale, self._r_clip)
         if tau is not None:
             q = (q.astype(mx.float32) * tau).astype(q.dtype)
             r = (r.astype(mx.float32) * tau).astype(r.dtype)
-        rel = r @ self.rel_proj.astype(r.dtype)
+        rel_weight = self.rel_proj.astype(r.dtype)
+        if independent:
+            rel_weight = mx.broadcast_to(rel_weight, (b, length, *rel_weight.shape))
+        rel = r @ rel_weight
         return (
             q.transpose(0, 2, 1, 3),
             k.transpose(0, 2, 1, 3),
@@ -529,7 +758,11 @@ class Inkling2Attention(nn.Module):
             vs,
         )
 
-    def attend(self, q, k, v, rel, sink, kv):
+    def attend(self, q, k, v, rel, sink, kv, independent=False, keep_fourth=None):
+        if isinstance(kv, VerifyRing):
+            if keep_fourth is not None:
+                return kv.attend(q, k, v, rel, sink, self.scale, keep_fourth=keep_fourth)
+            return kv.attend(q, k, v, rel, sink, self.scale)
         if kv is not None:
             k, v = kv.update_and_fetch(k, v)
         left_padding = getattr(kv, "left_padding", None) if kv is not None else None
@@ -542,15 +775,22 @@ class Inkling2Attention(nn.Module):
             scale=self.scale,
             window=self.window,
             left_padding=left_padding,
+            verify_row_attention=self._verify_row_attention or independent,
+            shared_global_verify=self._shared_global_verify and independent,
+            pipelined_global_verify=self._pipelined_global_verify and independent,
+            **({"keep_fourth": keep_fourth} if keep_fourth is not None else {}),
         )
 
-    def output(self, out, gate):
+    @staticmethod
+    def gated_output(out, gate):
         b, _, length, _ = out.shape
         out = out.transpose(0, 2, 1, 3).reshape(b, length, -1)
-        out = (out.astype(mx.float32) * mx.sigmoid(gate.astype(mx.float32))).astype(
+        return (out.astype(mx.float32) * mx.sigmoid(gate.astype(mx.float32))).astype(
             gate.dtype
         )
-        return self.o_proj(out)
+
+    def output(self, out, gate, independent=False):
+        return _decode_linear(self.o_proj, self.gated_output(out, gate), independent)
 
 
 def _cumsum(xs):
@@ -586,6 +826,14 @@ class Inkling2Layer(nn.Module):
             self.loop_gain_forget = mx.zeros((4, rank, 2 * h), dtype=mx.float32)
         self.attn = Inkling2Attention(args, layer_idx)
         self.mlp = Inkling2MoE(args, w13_spec, w2_spec)
+        self._fuse_verify_output = (
+            self.mlp._shared_nvfp4_verify
+            and os.environ.get("OMLX_INKLING2_FUSED_VERIFY_OUTPUT") == "1"
+        )
+        self._fuse_sorted_verify_output = (
+            os.environ.get("OMLX_INKLING2_SORTED_VERIFY_OUTPUT") == "1"
+            and os.environ.get("MLX_ENABLE_TF32") == "0"
+        )
         if self.sliding:
             self.attn_norm = nn.RMSNorm(h, eps=eps)
         else:
@@ -602,8 +850,15 @@ class Inkling2Layer(nn.Module):
         layer = weakref.proxy(self)
         self._pre_compiled = mx.compile(lambda *a: Inkling2Layer._pre(layer, *a))
         self._post_compiled = mx.compile(lambda *a: Inkling2Layer._post(layer, *a))
+        self._compile_ring_verify = (
+            self.sliding and self.attn.window == 1024
+            and (self.attn.n_heads, self.attn.n_kv, self.attn.head_dim) == (24, 8, 128)
+            and os.environ.get("OMLX_INKLING2_COMPILED_RING_VERIFY") == "1"
+            and kernels.supports_shared_global_verify()
+        )
+        self._ring_verify_program = None
 
-    def _pre(self, h, blocks, ks, vs, tau=None, messages=None):
+    def _pre(self, h, blocks, ks, vs, tau=None, messages=None, independent=False):
         dtype = h.dtype
         h_n = _unit_rms(h.astype(mx.float32))
         if self.layer_idx == 0:
@@ -620,6 +875,7 @@ class Inkling2Layer(nn.Module):
                 messages[:, :, :3].transpose(2, 0, 1, 3),
                 self.loop_down[:3],
                 self.loop_gain_forget[:3],
+                independent,
             )
         if self.sliding and messages is None:
             xq = self.attn_norm(xq).astype(dtype)
@@ -630,15 +886,32 @@ class Inkling2Layer(nn.Module):
             xq = self.q_input_norm(xq).astype(dtype)
             xk = self.k_input_norm(xk).astype(dtype)
             xv = self.v_input_norm(xv).astype(dtype)
-        return (*self.attn.project(xq, xk, xv, ks, vs, tau), h_n)
+        return (*self.attn.project(xq, xk, xv, ks, vs, tau, independent), h_n)
 
-    def _post(self, out, gate, h, mlp_blocks, s2, s3, messages=None):
-        a = self.attn.output(out, gate)
-        a, s2 = _static_conv(a, self.attn_conv, s2, self._conv_scale)
-        if self.is_boundary:
-            residual = a.astype(mx.float32)
+    def _post(
+        self, out, gate, h, mlp_blocks, s2, s3, messages=None, independent=False,
+        keep_fourth=None,
+    ):
+        fuse_output = (
+            self._fuse_verify_output and independent and h.shape in ((1, 3, 2304), (1, 4, 2304))
+            and h.dtype == mx.bfloat16 and mx.default_device() == mx.gpu
+            and self.mlp.experts._source_precision
+            and isinstance(self.attn.o_proj, nn.Linear)
+            and self.attn.o_proj.weight.dtype == mx.bfloat16
+            and self.attn.o_proj.weight.shape == (2304, 3072)
+            and self.attn_conv.dtype == mx.bfloat16 and self.attn_conv.shape == (2304, 4)
+        )
+        if fuse_output:
+            residual, s2 = project_residual(
+                self.attn.gated_output(out, gate), self.attn.o_proj.weight,
+                s2, self.attn_conv, h, self._conv_scale, self.is_boundary,
+            )
         else:
-            residual = h.astype(mx.float32) + a.astype(mx.float32)
+            a = self.attn.output(out, gate, independent)
+            a, s2 = _static_conv(a, self.attn_conv, s2, self._conv_scale)
+            residual = a.astype(mx.float32)
+            if not self.is_boundary:
+                residual = h.astype(mx.float32) + residual
         y = self.mlp_input(mlp_blocks, _unit_rms(residual))[:, :, 0]
         if messages is not None:
             y = _mix_messages(
@@ -646,18 +919,57 @@ class Inkling2Layer(nn.Module):
                 messages[None, :, :, 3],
                 self.loop_down[3:],
                 self.loop_gain_forget[3:],
+                independent,
             )[0]
-        m = self.mlp(self.mlp_norm(y).astype(h.dtype))
+        mlp_input = self.mlp_norm(y).astype(h.dtype)
+        project_down = None
+        if fuse_output and self.mlp_conv.dtype == mx.bfloat16 and self.mlp_conv.shape == (2304, 4):
+            if self.mlp.can_share_nvfp4(mlp_input, independent):
+                project_down = shared_down
+            elif self.mlp.can_share_mxfp8(mlp_input, independent):
+                project_down = shared_mxfp8_down
+        if project_down is not None:
+            flat = mlp_input.reshape(-1, 2304)
+            ids, routing_weights = self.mlp.route(flat, independent)
+            if keep_fourth is not None:
+                down = project_down(self.mlp.experts, flat, ids, routing_weights, keep_fourth=keep_fourth)
+            else:
+                down = project_down(self.mlp.experts, flat, ids, routing_weights)
+            result, s3 = reduce_expert_output(
+                down, s3, self.mlp_conv, residual, self._conv_scale,
+            )
+            return result, s2, s3
+        if (
+            self._fuse_sorted_verify_output and independent and h.shape == (1, 24, 2304)
+            and h.dtype == mx.bfloat16 and mx.default_device() == mx.gpu
+            and self.mlp.top_k == 8 and self.mlp.experts._source_precision
+            and self.mlp.experts.w13.mode == self.mlp.experts.w2.mode == "nvfp4"
+            and self.mlp_conv.dtype == mx.bfloat16 and self.mlp_conv.shape == (2304, 4)
+        ):
+            flat = mlp_input.reshape(-1, 2304)
+            ids, routing_weights = self.mlp.route(flat, independent)
+            down, inverse = self.mlp.experts._source_down(flat, ids, routing_weights, sort=True)
+            result, s3 = reduce_sorted_expert_output(
+                down, inverse, s3, self.mlp_conv, residual, self._conv_scale,
+            )
+            return result, s2, s3
+        m = self.mlp(mlp_input, independent)
         m, s3 = _static_conv(m, self.mlp_conv, s3, self._conv_scale)
         return (residual + m.astype(mx.float32)).astype(h.dtype), s2, s3
 
-    def __call__(self, h, blocks, cache=None, bank=None):
+    def __call__(self, h, blocks, cache=None, bank=None, independent=False, keep_fourth=None):
         """``h``: partial block sum [B, L, H] bf16. ``blocks``: list of unit-RMS
         FP32 completed blocks; extended in place at a block boundary.
         ``bank``: the previous loop pass's ``(blocks, partial_n)`` messages."""
         b, length, hidden = h.shape
         kv = cache[0] if cache is not None else None
         conv = cache[1] if cache is not None else None
+        if (
+            self._compile_ring_verify and independent and b == 1 and length in (3, 4)
+            and h.dtype == mx.bfloat16 and isinstance(kv, Inkling2LocalKVCache)
+            and kv.offset >= kv.window
+        ):
+            return self._run_compiled_ring_visit(h, blocks, kv, conv, bank, keep_fourth)
         dkv = self.attn.dkv
         states = []
         for slot, width in ((0, dkv), (1, dkv), (2, hidden), (3, hidden)):
@@ -671,12 +983,16 @@ class Inkling2Layer(nn.Module):
         post = self._post_compiled if compiled else self._post
         messages = self.loop_message(*bank) if bank is not None else None
         q, k, v, rel, gate, sink, ks, vs, h_n = pre(
-            h, blocks, states[0], states[1], tau, messages
+            h, blocks, states[0], states[1], tau, messages, independent
         )
-        out = self.attn.attend(q, k, v, rel, sink, kv)
+        out = self.attn.attend(
+            q, k, v, rel, sink, kv, independent,
+            **({"keep_fourth": keep_fourth} if keep_fourth is not None else {}),
+        )
         if self.is_boundary:
             blocks.append(h_n)
-        h, s2, s3 = post(out, gate, h, blocks, states[2], states[3], messages)
+        post_args = (out, gate, h, blocks, states[2], states[3], messages, independent)
+        h, s2, s3 = post(*post_args) if keep_fourth is None else post(*post_args, keep_fourth)
         if conv is not None:
             windows = (ks, vs, s2, s3)
             if 1 < length <= _COMPILED_MAX_TOKENS:
@@ -687,6 +1003,41 @@ class Inkling2Layer(nn.Module):
                 # A small copy, so the state does not pin the chunk's window.
                 conv[slot] = window[:, -keep:] * 1.0
         return h
+
+    def _run_compiled_ring_visit(self, h, blocks, kv, conv, bank, keep_fourth=None):
+        if self._ring_verify_program is None:
+            layer = weakref.proxy(self)
+
+            def visit(h, previous_blocks, keys, values, states, bank, past, keep_fourth):
+                # A new wrapper belongs to the trace. Real caches are only
+                # updated after the program returns the new arrays.
+                ring = VerifyRing(keys, values, past)
+                local_conv = ArraysCache(4)
+                for slot, state in enumerate(states):
+                    local_conv[slot] = state
+                local_blocks = list(previous_blocks)
+                out = Inkling2Layer.__call__(
+                    layer, h, local_blocks, [ring, local_conv], bank, True, keep_fourth,
+                )
+                return (
+                    out, ring.keys, ring.values, [local_conv[slot] for slot in range(4)],
+                    list(local_conv._omlx_verify_xp.values()), local_blocks[len(previous_blocks):],
+                )
+
+            self._ring_verify_program = mx.compile(visit)
+
+        out, keys, values, states, windows, completed = self._ring_verify_program(
+            h, blocks, kv.keys, kv.values, [conv[slot] for slot in range(4)],
+            bank, mx.array([kv.offset], dtype=mx.int32), keep_fourth,
+        )
+        kv.keys, kv.values = keys, values
+        kv.offset += h.shape[1]
+        kv._oldest = max(kv._oldest, kv.offset - kv.capacity)
+        for slot, state in enumerate(states):
+            conv[slot] = state
+        conv._omlx_verify_xp = dict(enumerate(windows))
+        blocks.extend(completed)
+        return out
 
 
 class Inkling2TextModel(nn.Module):
@@ -711,7 +1062,21 @@ class Inkling2TextModel(nn.Module):
             return len(self.layers)
         return len(self._schedule)
 
-    def __call__(self, inputs, cache=None, input_embeddings=None, capture=None):
+    def _begin_loop_pass(self, h, blocks, prelude, bank):
+        if prelude is None:
+            return h, blocks, (h, list(blocks)), bank
+        # Each repeat starts at the prelude, with messages from the last pass.
+        bank = (blocks[len(prelude[1]) + 1 :], _unit_rms(h.astype(mx.float32)))
+        return prelude[0], list(prelude[1]), prelude, bank
+
+    def _finalize_hidden(self, h, blocks):
+        x = self.final_input(blocks, _unit_rms(h.astype(mx.float32)))[:, :, 0]
+        return self.norm(x).astype(h.dtype)
+
+    def __call__(
+        self, inputs, cache=None, input_embeddings=None, capture=None, independent=False,
+        keep_fourth=None,
+    ):
         """``capture`` maps draft feature ids to fill: ``i`` < num visits is
         the partial block sum entering layer visit ``i``; ``num visits`` is
         the final-norm output."""
@@ -730,21 +1095,15 @@ class Inkling2TextModel(nn.Module):
         blocks: list = []
         prelude = bank = None
         for visit, ((idx, loop_pass), c) in enumerate(zip(self._schedule, cache)):
-            if idx == self._core_start and prelude is None:
-                prelude = (h, list(blocks))
-            elif idx == self._core_start:
-                # The next pass restarts from the prelude output; the blocks
-                # the last pass wrote become its message bank.
-                bank = (
-                    blocks[len(prelude[1]) + 1 :],
-                    _unit_rms(h.astype(mx.float32)),
-                )
-                h, blocks = prelude[0], list(prelude[1])
+            if idx == self._core_start:
+                h, blocks, prelude, bank = self._begin_loop_pass(h, blocks, prelude, bank)
             if capture is not None and visit in capture:
                 capture[visit] = h
-            h = self.layers[idx](h, blocks, cache=c, bank=bank if loop_pass else None)
-        x = self.final_input(blocks, _unit_rms(h.astype(mx.float32)))[:, :, 0]
-        out = self.norm(x).astype(h.dtype)
+            h = self.layers[idx](
+                h, blocks, cache=c, bank=bank if loop_pass else None, independent=independent,
+                keep_fourth=keep_fourth,
+            )
+        out = self._finalize_hidden(h, blocks)
         if capture is not None and self.num_visits in capture:
             capture[self.num_visits] = out
         return out
@@ -755,6 +1114,13 @@ class Model(nn.Module):
         super().__init__()
         self.args = args
         self.model_type = args.model_type
+        self._source_precision = False
+        self._fast_vocab = os.environ.get("OMLX_INKLING2_FAST_VOCAB") == "1"
+        self._local_ring = os.environ.get("OMLX_INKLING2_LOCAL_RING") == "1"
+        self._serial_verify = os.environ.get("OMLX_INKLING2_SERIAL_VERIFY") == "1"
+        self._layerwise_verify = os.environ.get("OMLX_INKLING2_LAYERWISE_VERIFY") == "1"
+        self._independent_verify = os.environ.get("OMLX_INKLING2_INDEPENDENT_VERIFY") == "1"
+        self._masked_fourth_verify = os.environ.get("OMLX_INKLING2_MASKED_FOURTH_VERIFY") == "1"
         quant = args.quantization
         self.model = Inkling2TextModel(args.text, quant)
         self.lm_head = nn.Linear(
@@ -771,8 +1137,18 @@ class Model(nn.Module):
                 mx.arange(vocab) < unpadded, 0.0, -mx.inf
             ).astype(mx.float32)
 
-    def logits_from_hidden(self, h):
-        logits = self.lm_head(h).astype(mx.float32)
+    def logits_from_hidden(self, h, independent=False):
+        if self._source_precision and getattr(self, "_fast_vocab", False):
+            return kernels.bf16_vocab_projection(
+                h, self.lm_head.weight, softcap=self._softcap,
+                active_vocab=self.args.text.unpadded_vocab_size or None,
+            )
+        if self._source_precision:
+            x = h.astype(mx.float32)
+            weight = self.lm_head.weight.astype(mx.float32).T
+            logits = _decode_row_matmul(x, weight) if independent else x @ weight
+        else:
+            logits = _decode_linear(self.lm_head, h, independent).astype(mx.float32)
         logits = _softcap(logits, self._softcap)
         if self._vocab_bias is not None:
             logits = logits + self._vocab_bias
@@ -834,10 +1210,30 @@ class Model(nn.Module):
         drafter=None,
         return_hidden: bool = False,
         capture_layer_ids=None,
+        n_confirmed: int = 0,
+        keep_fourth=None,
         **kwargs,
     ):
         """Text forward; ``drafter`` is the block drafter attached to whichever
         object the generator calls (this model or its VLM language model)."""
+        has_verify_rows = bool(
+            n_confirmed
+            and return_hidden
+            and cache is not None
+            and inputs is not None
+            and inputs.shape[0] == 1
+            and inputs.shape[1] > 1
+        )
+        independent = bool(
+            has_verify_rows and self._independent_verify and self._source_precision
+            and inputs.shape[1] <= 8 and mx.default_device() == mx.gpu
+            and self.lm_head.weight.dtype == mx.bfloat16
+        )
+        if has_verify_rows:
+            if self._layerwise_verify:
+                return self._verify_layerwise(inputs, cache, input_embeddings, capture_layer_ids)
+            if self._serial_verify or (self._independent_verify and not independent):
+                return self._verify_serially(inputs, cache, input_embeddings, capture_layer_ids)
         scope = getattr(drafter, "scope_uids", None)
         # An ordinary decode step keeps the committed token in the drafter
         # context.
@@ -854,8 +1250,13 @@ class Model(nn.Module):
         if not capture_layer_ids and not return_hidden:
             return self.logits_from_hidden(self.model(inputs, cache, input_embeddings))
         capture = {int(i): None for i in capture_layer_ids or ()}
-        h = self.model(inputs, cache, input_embeddings, capture=capture)
-        logits = self.logits_from_hidden(h)
+        if keep_fourth is not None and (not independent or inputs.shape[1] != 4):
+            raise ValueError("Masked experts require four-row independent verification")
+        h = self.model(
+            inputs, cache, input_embeddings, capture=capture, independent=independent,
+            keep_fourth=keep_fourth,
+        )
+        logits = self.logits_from_hidden(h, independent=independent)
         captures = [capture[int(i)] for i in capture_layer_ids or ()]
         if observe:
             drafter.observe(scope, captures)
@@ -865,6 +1266,81 @@ class Model(nn.Module):
                 logits=logits, hidden_states=captures + [h], gdn_states=None
             )
         return SimpleNamespace(logits=logits, hidden_states=captures)
+
+    def _verify_serially(self, inputs, cache, input_embeddings, capture_layer_ids):
+        """Use ordinary one-token forwards as a correctness reference."""
+        convs = [entry[1] for entry in cache]
+        prefixes = [[conv[slot] for slot in range(4)] for conv in convs]
+        conv_inputs = [[[] for _ in range(4)] for _ in convs]
+        outputs = []
+        for index in range(inputs.shape[1]):
+            embeddings = None if input_embeddings is None else input_embeddings[:, index : index + 1]
+            outputs.append(self.forward(
+                inputs[:, index : index + 1], cache, embeddings,
+                return_hidden=True, capture_layer_ids=capture_layer_ids,
+            ))
+            for conv, visit in zip(convs, conv_inputs, strict=True):
+                for slot, block in enumerate(visit):
+                    block.append(conv[slot][:, -1:])
+
+        for conv, old_states, visit in zip(convs, prefixes, conv_inputs, strict=True):
+            self._store_verify_conv_windows(conv, old_states, visit)
+        return SimpleNamespace(
+            logits=mx.concatenate([output.logits for output in outputs], axis=1),
+            hidden_states=[
+                mx.concatenate(rows, axis=1)
+                for rows in zip(*(output.hidden_states for output in outputs), strict=True)
+            ],
+            gdn_states=None,
+        )
+
+    @staticmethod
+    def _store_verify_conv_windows(conv, old_states, conv_inputs):
+        # Partial rollback restores the prefix plus the accepted inputs.
+        conv._omlx_verify_xp = {
+            slot: mx.concatenate(
+                [old if old is not None else mx.zeros_like(conv[slot]), *block],
+                axis=1,
+            )
+            for slot, (old, block) in enumerate(zip(old_states, conv_inputs, strict=True))
+        }
+
+    def _verify_layerwise(self, inputs, cache, input_embeddings, capture_layer_ids):
+        """Run consecutive one-token forwards through each visit before advancing."""
+        model = self.model
+        if len(cache) != model.num_visits:
+            raise ValueError(f"Inkling 2 needs {model.num_visits} cache entries, got {len(cache)}")
+        rows = []
+        for index in range(inputs.shape[1]):
+            if input_embeddings is None:
+                h = model.embed_norm(model.embed(inputs[:, index : index + 1]))
+            else:
+                h = input_embeddings[:, index : index + 1]
+            rows.append((h, [], None, None))
+        captures = {int(i): [] for i in capture_layer_ids or ()}
+        for visit, ((idx, loop_pass), entry) in enumerate(zip(model._schedule, cache)):
+            conv = entry[1]
+            old_states = [conv[slot] for slot in range(4)]
+            conv_inputs = [[] for _ in old_states]
+            for index, (h, blocks, prelude, bank) in enumerate(rows):
+                if idx == model._core_start:
+                    h, blocks, prelude, bank = model._begin_loop_pass(h, blocks, prelude, bank)
+                if visit in captures:
+                    captures[visit].append(h)
+                h = model.layers[idx](h, blocks, cache=entry, bank=bank if loop_pass else None)
+                rows[index] = (h, blocks, prelude, bank)
+                for slot, values in enumerate(conv_inputs):
+                    values.append(conv[slot][:, -1:])
+            self._store_verify_conv_windows(conv, old_states, conv_inputs)
+        final = [model._finalize_hidden(h, blocks) for h, blocks, _, _ in rows]
+        captures[model.num_visits] = final
+        return SimpleNamespace(
+            logits=mx.concatenate([self.logits_from_hidden(h) for h in final], axis=1),
+            hidden_states=[
+                mx.concatenate(captures[int(i)], axis=1) for i in capture_layer_ids or ()
+            ] + [mx.concatenate(final, axis=1)],
+            gdn_states=None,
+        )
 
     # Rows that accept different counts would need a ragged conv rollback.
     _omlx_drafter_single_row = True
@@ -899,11 +1375,24 @@ class Model(nn.Module):
     def make_cache(self):
         # One entry per layer visit: each loop pass keeps its own KV and conv
         # states.
+        if self._source_precision and self._local_ring:
+            rollback_margin = max(0, (self.args.mtp_config or {}).get("block_size", 8) - 1)
+            return [
+                CacheList(
+                    Inkling2LocalKVCache(self.args.text.sliding_window_size, rollback_margin)
+                    if self.args.text.is_sliding(layer) else KVCache(),
+                    ArraysCache(4),
+                )
+                for layer, _ in self.model._schedule
+            ]
         return [
             CacheList(KVCache(), ArraysCache(4)) for _ in range(self.model.num_visits)
         ]
 
     def sanitize(self, weights: dict) -> dict:
+        self._source_precision = (
+            source_precision_enabled(self.model_type) and is_original_layout(weights)
+        )
         out, formats = sanitize_weights(self, weights)
         args = self.args.text
         hidden, inter = args.hidden_size, args.intermediate_size
@@ -914,6 +1403,7 @@ class Model(nn.Module):
             if mod.w13.mode != spec["mode"]:
                 mod.w13 = ExpertProj(experts, 2 * inter, hidden, spec)
                 mod.w2 = ExpertProj(experts, hidden, inter, spec)
+            mod._source_precision = self._source_precision
         return out
 
     @property

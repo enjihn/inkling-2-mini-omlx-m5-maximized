@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """
 Scheduler for oMLX continuous batching.
@@ -11269,6 +11270,43 @@ class Scheduler:
         self._unreconstructible_cache_model = result
         return result
 
+    def _seeded_prefix_drafter(self, request: Request):
+        params = request.sampling_params
+        if params.seed is None or params.temperature == 0:
+            return None
+        drafter = _block_drafter_for(self.model)
+        draft_model = getattr(drafter, "model", None)
+        if getattr(draft_model, "requires_seeded_prefix_context", False) is True:
+            return drafter
+        return None
+
+    def _limit_prefix_without_draft_context(self, request, block_table, drafter):
+        """Keep only blocks before the drafter's live window on a history miss."""
+        manager = self.paged_cache_manager
+        tokens = request.prompt_token_ids
+        limit = max(len(tokens) - drafter.window, 0)
+        cached = block_table.num_tokens
+        if cached <= limit or manager is None:
+            return block_table
+        if not request.vlm_extra_keys_for_cache and (
+            drafter.prefix_context_length(tokens, cached) >= cached - limit
+        ):
+            return block_table
+
+        while block_table.block_ids and block_table.num_tokens > limit:
+            block_id = block_table.block_ids[-1]
+            block = manager.allocated_blocks.get(block_id)
+            if block is None or block.token_count <= 0:
+                manager.delete_block_table(request.request_id)
+                return None
+            block_table.block_ids.pop()
+            block_table.num_tokens -= block.token_count
+            manager.free_block(block_id)
+        if not block_table.block_ids:
+            manager.delete_block_table(request.request_id)
+            return None
+        return block_table
+
     def _prepare_prefix_cache_for_request(self, request: Request) -> None:
         if request.request_id in self._prefix_cache_prepared:
             return
@@ -11320,6 +11358,11 @@ class Scheduler:
                     0, block_table.num_tokens - last_token_count
                 )
                 self.paged_cache_manager.free_block(last_block_id)
+            seeded_drafter = self._seeded_prefix_drafter(request) if block_table else None
+            if seeded_drafter is not None:
+                block_table = self._limit_prefix_without_draft_context(
+                    request, block_table, seeded_drafter
+                )
             if block_table and 0 < block_table.num_tokens < minimum_prefix:
                 logger.info(
                     "Request %s: cached prefix %d precedes complete image prefix %d",
@@ -11429,6 +11472,8 @@ class Scheduler:
                                 f"Request {request.request_id}: exact cache hit could "
                                 f"not be trimmed safely, falling back to full prefill"
                             )
+                    if seeded_drafter is not None:
+                        self._dflash_prepare_request(request, request.cached_tokens)
                     if block_table.num_tokens < original_tokens:
                         logger.debug(
                             f"Request {request.request_id}: partial cache hit, "

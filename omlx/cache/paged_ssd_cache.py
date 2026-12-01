@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """
 Paged SSD Cache Manager for oMLX KV cache.
@@ -539,6 +540,7 @@ _CACHELIST_NON_SLICEABLE_SUB_CLASSES = frozenset(
         "BatchRotatingKVCache",
         "PrefillReadyRotatingKVCache",
         "BufferedRotatingKVCache",
+        "Inkling2LocalKVCache",
     }
 )
 

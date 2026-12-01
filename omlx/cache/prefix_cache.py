@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """
 Block-Aware Prefix Cache for oMLX.
@@ -4077,6 +4078,7 @@ class BlockAwarePrefixCache(CacheManager):
                         "ArraysCache",
                         "SizedArraysCache",
                         "BatchPoolingCache",
+                        "Inkling2LocalKVCache",
                     }
 
                     def _is_non_sliceable_sub_class(class_name: str) -> bool:

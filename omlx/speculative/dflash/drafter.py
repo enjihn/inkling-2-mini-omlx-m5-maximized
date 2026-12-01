@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """Row-wise DFlash drafting against per-request context rings."""
 
@@ -291,21 +292,33 @@ class DFlashDrafter:
         if cached <= 0 or request_id in self._request_starts:
             return 0
         self._request_starts[request_id] = cached
+        match = self._kept_prefix(prompt_tokens, cached)
+        if match is None:
+            return 0
+        key, kept, take = match
+        offset = cached - kept.end + int(kept.context.shape[1])
+        self._request_restored[request_id] = (
+            kept.context[:, offset - take : offset],
+            cached - take,
+        )
+        self._kept.move_to_end(key)
+        return take
+
+    def prefix_context_length(self, prompt_tokens: Sequence[int], cached: int) -> int:
+        """Report how many cached prompt taps a new request could restore."""
+        match = self._kept_prefix(prompt_tokens, cached)
+        return match[2] if match is not None else 0
+
+    def _kept_prefix(
+        self, prompt_tokens: Sequence[int], cached: int
+    ) -> tuple[str, _KeptContext, int] | None:
         prefix = list(prompt_tokens[:cached])
         for key in reversed(self._kept):
             kept = self._kept[key]
             start = kept.end - int(kept.context.shape[1])
-            if not start < cached <= kept.end or kept.tokens[:cached] != prefix:
-                continue
-            take = min(self.ring_slots, cached - start)
-            offset = cached - start
-            self._request_restored[request_id] = (
-                kept.context[:, offset - take : offset],
-                cached - take,
-            )
-            self._kept.move_to_end(key)
-            return take
-        return 0
+            if start < cached <= kept.end and kept.tokens[:cached] == prefix:
+                return key, kept, min(self.ring_slots, cached - start)
+        return None
 
     def bind_uid(self, request_id: str, uid: Any) -> None:
         self._request_uids[request_id] = uid
@@ -853,9 +866,9 @@ class DFlashDrafter:
         if markov is not None:
             prepare = getattr(markov, "prepare_block", None)
             if prepare is not None:
-                # Recurrent Markov heads start each block from the newest
-                # committed context row.
-                prepare(draft_hidden, h_ctx, lengths, uids)
+                # Predraft buffers can also contain rejected verification rows.
+                committed_lengths = lengths if counts is None else counts
+                prepare(draft_hidden, h_ctx, committed_lengths, uids)
             proposals = selection.select_markov(markov, logits, anchors, samplers)
         elif selector is not None and selection.fused_select_eligible(
             selector, draft_hidden

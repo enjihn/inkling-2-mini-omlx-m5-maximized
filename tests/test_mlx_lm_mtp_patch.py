@@ -1,3 +1,4 @@
+# Modified for Inkling 2 Mini on M5 Max by enjihn, 2026. See THIRD_PARTY_NOTICES.md.
 # SPDX-License-Identifier: Apache-2.0
 """Lightning MTP dispatch, cache ownership and small-model parity tests."""
 
@@ -5378,6 +5379,23 @@ def test_context_copy_width_follows_the_targets_verify_window(family, width):
     gen_batch.tokens = [history + source[100:107]]
     copied = bg._context_copy_drafts(gen_batch, state, [])
     assert copied == source[107 : 107 + width]
+
+
+def test_context_copy_wide_limit_is_per_request_and_preserves_probation():
+    from omlx.patches.mlx_lm_mtp.context_copy import ContextCopy
+
+    source = list(range(1000, 1200))
+    history = source + source[:100]
+    wide = ContextCopy(wide_window=True, wide_limit=23)
+    default = ContextCopy(wide_window=True)
+    for proposer in (wide, default):
+        proposer.extend(history, [])
+        assert proposer.propose(23) == source[100:107]
+        proposer.observe(7, 7)
+        proposer.extend(history, source[100:107])
+    assert wide.propose(23) == source[107:130]
+    assert wide.propose(20) == source[107:127]
+    assert default.propose(23) == source[107:122]
 
 
 @pytest.mark.parametrize("size", [2, 4])
