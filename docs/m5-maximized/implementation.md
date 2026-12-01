@@ -13,7 +13,7 @@ Inkling visits 24 stored layers 48 times per token. The same core layers run in 
 | Routed experts | Reuse the transformed gate input across selected NVFP4 experts. Share dense inputs and use native MXFP8 paths at selected widths. Combine the expert reduction and convolution where the prefill path needs only the retained state. | Dispatch depends on the stored format, width, and routing layout. Both expert formats retain their published values and scales. |
 | Loop controllers | Fuse input normalization and rounding. Keep the BF16 rounding boundaries and FP32 projection math. Shared inputs avoid repeating work across controllers. | Eligible fresh text prompts. For 81,921 through 262,144 input tokens, the extension applies to full 2,048-token chunks. Use `--no-fused-controller-inputs` to disable this fusion. |
 | Allocations | Reuse temporary Metal buffers between eligible chunks. The scheduler checks memory headroom before keeping them. | Long-prompt buffer reuse applies to eligible fresh text inputs from 81,921 through 262,144 tokens with prefix caching off. Holding the buffers increases process footprint. |
-| Final layer | Skip final-layer work whose outputs the next chunk will discard. | Eligible cache-building chunks. The token that seeds generation still runs the required target computation. |
+| Final layer | Skip final-layer work whose outputs the next chunk will discard. | On a fresh 262,144-token standard DFlash2 text request, the first 126 full chunks need only the final visit’s keys and values. Later chunks restore the convolution state and supply draft inputs. [Checks and fallback](benchmarks.md#final-layer-prefill-at-256k) |
 
 ## Generation and verification
 

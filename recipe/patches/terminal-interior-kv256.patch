@@ -1,0 +1,11 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4714,5 +4714,7 @@
+         # captured row. Smaller ordinary chunks can cover the same interval.
+         private_terminal = (
+-            n_tokens == 65536 and len(request.prompt_token_ids) == n_tokens and use_terminal
++            # Leave ordinary terminal prefill off. Full chunks after the skip
++            # restore the convolution state using the released global kernel.
++            n_tokens == 262144 and len(request.prompt_token_ids) == n_tokens
+             and existing_cache is None and base_size == 0 and vlm_embeds is None
+             and not request.vlm_extra_keys_for_cache and request.specprefill_indices is None

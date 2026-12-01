@@ -50,3 +50,16 @@ The current source extends the released 256K prefill rule to fresh text prompts 
 Each profile completed one uncached request per task on a 40-core M5 Max with 128 GB. Both used the official weights, DFlash2, temperature 1.0, seed 20261205 and reasoning effort 0.99. All 155 retrieval tokens and 331 structured-output tokens matched, including reasoning. Peak sampled server memory changed from 51.03 to 52.10 GiB on retrieval and from 52.66 to 48.01 GiB on structured output. Decode speed moved in opposite directions on the two tasks. [Full measurements](long-prefill.json)
 
 To reproduce the request bodies, pass `retrieval-98303` or `structured-131097` to the fixture generator. Use a fresh server for each request. Retrieval ran the released profile first. Structured output used the reverse order. [Fixture generator](fixture.py)
+
+## Final-layer prefill at 256K
+
+On a fresh 262,144-token text request, the standard DFlash2 profile saves the final layer’s keys and values on the first 126 full chunks. It skips final-layer attention and expert work that has no consumer on those chunks. The next full chunk rebuilds the convolution state. The final 2,047 prompt rows produce the draft inputs, and the last prompt token starts generation.
+
+| Coding fixture | Prefill | First token | Correct completion | Peak sampled server memory |
+| --- | ---: | ---: | ---: | ---: |
+| Control | 1,164.53 tok/s | 225.48 s | 234.02 s | 66.63 GiB |
+| Current source | 1,282.60 tok/s | 204.76 s | 213.56 s | 65.80 GiB |
+
+Each profile completed the coding fixture once. Both generated the same 418 tokens. The retrieval fixture matched all 288 output tokens. Its key, value and convolution state matched at all 48 layer visits after repair, after draft capture and at the first decode input. The captured draft inputs and seed logits also matched. A forced eviction discarded the incomplete state and replayed the first chunk from zero.
+
+Both tests used one request, the official weights, maximum reasoning effort, temperature 1.0 and seed 20261205 on a 40-core M5 Max with 128 GB. Use `./recipe/serve --no-terminal-kv-only-256k` to disable this change. [Run records and limits](terminal-256k.json)

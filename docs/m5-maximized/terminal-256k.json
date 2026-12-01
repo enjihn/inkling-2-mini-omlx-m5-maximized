@@ -1,0 +1,80 @@
+{
+  "date": "2026-12-01",
+  "hardware": "40-core M5 Max, 128 GB",
+  "native_target": "ed40e7da625f594fc9c4990f5f66be24873c22d7",
+  "source_baseline": "3f2386d61309e98e5a15b113b58d97ed20140a02",
+  "settings": {
+    "draft": "DFlash2 depth 3",
+    "effort": 0.99,
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "top_k": 0,
+    "seed": 20261205,
+    "concurrency": 1,
+    "max_tokens": 8192
+  },
+  "method": "Fresh server and short warmup before each 256K request. The timed coding run used the candidate first and the control second. The retrieval run compared state and used the opposite order. Its diagnostic timings are excluded.",
+  "coding": {
+    "task": "coding",
+    "rendered_prompt_sha256": "56cb01af41ec56d55a3e1704eef2dfa6d6eb5ed6b3f03c4e4f23ce475a4bf4ab",
+    "input_tokens": 262144,
+    "cached_tokens": 0,
+    "correct": true,
+    "finish": "stop",
+    "matching_output_tokens": 418,
+    "generated_ids_sha256": "0f01b6ae4b466aaed13f8c327965f3bd5991abb5916516338d3b5d5bc344b62b",
+    "timings": [
+      {
+        "profile": "control",
+        "prefill_tok_s": 1164.53,
+        "decode_tok_s": 48.12,
+        "first_token_s": 225.482,
+        "complete_s": 234.022,
+        "peak_sampled_server_gib": 66.63
+      },
+      {
+        "profile": "trial",
+        "prefill_tok_s": 1282.6,
+        "decode_tok_s": 46.71,
+        "first_token_s": 204.762,
+        "complete_s": 213.561,
+        "peak_sampled_server_gib": 65.8
+      }
+    ]
+  },
+  "retrieval": {
+    "task": "retrieval",
+    "rendered_prompt_sha256": "1bfdf1f2a6d9f66aa2acf1d15f5cbfcc2e20fdc2690f527dda05b101effb7f7c",
+    "input_tokens": 262144,
+    "cached_tokens": 0,
+    "correct": true,
+    "finish": "stop",
+    "matching_output_tokens": 288,
+    "generated_ids_sha256": "9b2e242d4716d09795bc67faee21fcc3cdb378da1275e50383f6883c5121b5ed"
+  },
+  "state_checks": {
+    "repair": {
+      "visits": 48,
+      "equal": true,
+      "draft_taps": 0,
+      "snapshot_sha256": "7885cc30c2118fe0dd6b24e8aa7a9f2a2d198438f5c2202af10c930b021bf16b",
+      "logits_checked": false
+    },
+    "capture": {
+      "visits": 48,
+      "equal": true,
+      "draft_taps": 4,
+      "snapshot_sha256": "4035860e50f680306bf08126897022196fc13edfa957eaad8061a4393008d75a",
+      "logits_checked": false
+    },
+    "seed": {
+      "visits": 48,
+      "equal": true,
+      "draft_taps": 4,
+      "snapshot_sha256": "733ee95aacc3236287dd07abd2921c0f71dec5f1e41f614f7b4410c5c9452520",
+      "logits_checked": true
+    }
+  },
+  "interruption_check": "A forced eviction after the first 2,048-token chunk requeued the full prompt with zero cached and resumed tokens. The isolated server processed its first chunk again.",
+  "limits": "One timed coding completion per profile. Retrieval checks output and state. Neither test measures sustained decode."
+}

@@ -44,7 +44,8 @@ def serve(port, trace, *, prefix_cache=False, ram_prefix_cache=False, auto_decod
           tiled_prefill_kv=False, fused_prefill_controller=False, retain_prefill_pool=False,
           weighted_prefill_gate=False, wordform_draft=False, extended_draft_history=False,
           no_mtp=False, terminal_prefill_experts=False, scoped_metal_prefill=False, dflash2_draft=None,
-          compact_draft_index=False, terminal_kv_only_64k=False, fused_controller_inputs=False):
+          compact_draft_index=False, terminal_kv_only_64k=False, fused_controller_inputs=False,
+          terminal_kv_only_256k=False):
     if terminal_kv_only_64k:
         if dflash2_draft is None or prefix_cache or ram_prefix_cache or compact_draft_index or scoped_metal_prefill:
             raise SystemExit(
@@ -181,6 +182,12 @@ def serve(port, trace, *, prefix_cache=False, ram_prefix_cache=False, auto_decod
             patches.append("indexed-dflash2-draft")
             if terminal_kv_only_64k:
                 patches.append("terminal-interior-kv64")
+            elif (
+                terminal_kv_only_256k and mid_native_prefill and terminal_prefill_experts
+                and fused_controller_inputs and extended_draft_history
+                and not (prefix_cache or compact_draft_index or wide_verify or fused_prefill or wordform_draft)
+            ):
+                patches.extend(("terminal-interior-kv64", "terminal-interior-kv256"))
         if compact_draft_index:
             patches.append("compact-dflash2-index")
         if fused_controller_inputs and mid_native_prefill:
@@ -243,6 +250,8 @@ if __name__ == "__main__":
                         help="Fuse input normalization and rounding on eligible wide controller projections.")
     parser.add_argument("--no-fused-controller-inputs", dest="fused_controller_inputs", action="store_false",
                         help="Disable fused controller inputs and use the previous prefill profile.")
+    parser.add_argument("--terminal-kv-only-256k", action=argparse.BooleanOptionalAction,
+                        help="Skip unused final-layer work on fresh 262,144-token prompts in the standard DFlash2 profile.")
     parser.add_argument("--terminal-kv-only-64k", action="store_true",
                         help="Test a shorter final-layer prefill on fresh 65,536-token prompts with standard DFlash2.")
     parser.add_argument("--scoped-metal-prefill", action="store_true",
@@ -288,4 +297,5 @@ if __name__ == "__main__":
                            no_mtp=args.no_mtp, terminal_prefill_experts=args.terminal_prefill_experts,
                            scoped_metal_prefill=args.scoped_metal_prefill, dflash2_draft=args.dflash2_draft,
                            compact_draft_index=args.compact_draft_index, terminal_kv_only_64k=args.terminal_kv_only_64k,
-                           fused_controller_inputs=args.fused_controller_inputs))
+                           fused_controller_inputs=args.fused_controller_inputs,
+                           terminal_kv_only_256k=args.terminal_kv_only_256k))

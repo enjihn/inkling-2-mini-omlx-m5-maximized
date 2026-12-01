@@ -38,7 +38,7 @@ Look for `42` in `choices[0].message.content` and `stop` in `choices[0].finish_r
 
 ## 256K performance
 
-Both engines processed the same two uncached prompts on a 40-core M5 Max with 128 GB of unified memory. Both used the official target weights, maximum reasoning effort, and one request at a time. Each result covers one completed, correct response.
+The first release and MTPLX Quality processed the same two uncached prompts on a 40-core M5 Max with 128 GB of unified memory. Both used the official target weights, maximum reasoning effort, and one request at a time. Each result covers one completed, correct response.
 
 ![256K retrieval and coding throughput with the M5 Maximized profile and MTPLX Quality. Exact rates follow in the table.](docs/m5-maximized/assets/throughput.svg)
 
@@ -50,6 +50,8 @@ Both engines processed the same two uncached prompts on a 40-core M5 Max with 12
 | Python function | MTPLX Quality 2.13.3 | 1,111.73 | 34.28 | 249.52 s |
 
 M5 Maximized decoded faster on both prompts. MTPLX processed the coding prompt faster and used less memory on both tasks. Peak sampled server memory was 64.71 to 66.63 GiB for this fork and 38.26 to 38.81 GiB for MTPLX. The two synthetic tasks use repeated background text. [Conditions, exact inputs and timing records](docs/m5-maximized/benchmarks.md)
+
+In a later 256K coding comparison, current source reached **1,282.60 prefill tok/s** against 1,164.53 for the control and returned the same 418 tokens. [Matched 256K source comparison](docs/m5-maximized/benchmarks.md#final-layer-prefill-at-256k)
 
 Current source also extends prefill tuning to prompts between 80K and 256K. In matched tests, prefill improved 10.1% at 98,303 tokens and 17.0% at 131,097 tokens. [Inputs and timings](docs/m5-maximized/benchmarks.md#prefill-between-80k-and-256k)
 

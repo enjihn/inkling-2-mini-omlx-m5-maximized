@@ -50,6 +50,8 @@ The model list confirms the server is reachable. Use the arithmetic request to c
 | Prefix cache | Off by default. Use `--prefix-cache` for disk storage or `--ram-prefix-cache` for a 4 GiB memory cache. Both apply to the current launcher session. |
 | Tool calls | The server handles `tool_choice="required"` as `"auto"`. A request can finish without a tool call. |
 
+At exactly 262,144 input tokens, the standard DFlash2 profile skips unused final-layer work on eligible full chunks. Use `--no-terminal-kv-only-256k` for the control. Prefix reuse, alternative draft modes, and custom kernel profiles keep their existing paths.
+
 The default profile includes fused controller inputs. Use `--no-fused-controller-inputs` for a comparison with that optimization disabled. Use `./recipe/serve --help` for the rest of the options. [Kernel behavior](implementation.md)
 
 ## Memory at long context
