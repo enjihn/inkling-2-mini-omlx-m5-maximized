@@ -1,0 +1,83 @@
+--- a/omlx/prefill_progress.py
++++ b/omlx/prefill_progress.py
+@@ -17,6 +17,7 @@
+
+ # Actual uncached input for the active external prefill, including its final token.
+ uncached_prefill_tokens = ContextVar("uncached_prefill_tokens", default=0)
++cache_only_prefill = ContextVar("cache_only_prefill", default=False)
+
+
+ class PrefillProgressTracker:
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -94,7 +94,7 @@
+ from .prefill_helper.adapter import Capture
+ from .prefill_helper.client import HelperError
+ from .prefill_helper.session import MIN_TOKENS, HelperPrefill, PrefillHelperSession
+-from .prefill_progress import get_prefill_tracker, uncached_prefill_tokens
++from .prefill_progress import cache_only_prefill, get_prefill_tracker, uncached_prefill_tokens
+ from .prefill_transient_tracker import PrefillTransientTracker
+ from .request import (
+     Request,
+@@ -4831,6 +4831,7 @@
+                 )
+                 _bind_prefill_prompt_ids(self.model, request)
+                 scope = uncached_prefill_tokens.set(n_tokens)
++                cache_scope = cache_only_prefill.set(capture_from is None)
+                 try:
+                     prefill_out = prefill_model(
+                         input_arr[:, :n_to_process],
+@@ -4838,6 +4839,7 @@
+                         **model_kwargs,
+                     )
+                 finally:
++                    cache_only_prefill.reset(cache_scope)
+                     uncached_prefill_tokens.reset(scope)
+                 if capture_from is not None:
+                     self._dflash_seed_prefill(
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -600,6 +600,10 @@
+     def __init__(self, args: TextArgs, layer_idx: int):
+         super().__init__()
+         self.sliding = args.is_sliding(layer_idx)
++        self._terminal_prefill = (
++            args.num_hidden_layers == 24 and layer_idx == 23 and args.sconv_kernel_size == 4
++            and layer_idx not in args.loop_core
++        )
+         self.head_dim = args.swa_head_dim if self.sliding else args.head_dim
+         self.n_heads = (
+             args.swa_num_attention_heads if self.sliding else args.num_attention_heads
+@@ -828,7 +832,7 @@
+             window=self.window,
+             left_padding=left_padding,
+             verify_row_attention=self._verify_row_attention or independent,
+-            **({"native_prefill_cache": True} if not self.window and type(kv) is KVCache
++            **({"native_prefill_cache": True, "terminal_prefill": self._terminal_prefill} if not self.window and type(kv) is KVCache
+                and q.shape[2] in (2047, 2048) else {}),
+             shared_global_verify=self._shared_global_verify and independent,
+             pipelined_global_verify=self._pipelined_global_verify and independent,
+--- a/omlx/patches/inkling2/kernels.py
++++ b/omlx/patches/inkling2/kernels.py
+@@ -856,6 +856,7 @@
+     shared_global_verify: bool = False,
+     pipelined_global_verify: bool = False,
+     native_prefill_cache: bool = False,
++    terminal_prefill: bool = False,
+     keep_fourth=None,
+ ) -> mx.array:
+     """Attention with a relative bias band and per-query sink logits.
+@@ -923,6 +924,13 @@
+
+             split_sink = (native_prefill_cache and k.shape[2] >= 14336
+                           and os.environ.get("INKLING_SEPARATE_SINK_TILE", "1") == "1")
++            if terminal_prefill and length == 2048:
++                from omlx.prefill_progress import cache_only_prefill
++
++                if cache_only_prefill.get():
++                    from terminal_prefill_attention import tail_attention
++
++                    return tail_attention(q, k, v, rel, sink, split_sink=split_sink)
+             return attend_with_reference_tail(
+                 q, k, v, rel, sink, skip_empty=os.environ.get("INKLING_SKIP_EMPTY_TILES") == "1",
+                 split_sink=split_sink,

@@ -1,0 +1,113 @@
+--- a/omlx/prefill_progress.py
++++ b/omlx/prefill_progress.py
+@@ -14,6 +14,9 @@
+ from contextvars import ContextVar
+ from typing import Any, Dict, List, Optional
+
++
++# Full input length for the single request in the current draft verification step.
++decode_prompt_tokens = ContextVar("decode_prompt_tokens", default=0)
+
+ # Actual uncached input for the active external prefill, including its final token.
+ uncached_prefill_tokens = ContextVar("uncached_prefill_tokens", default=0)
+--- a/omlx/speculative/dflash/drafter.py
++++ b/omlx/speculative/dflash/drafter.py
+@@ -12,6 +12,8 @@
+
+ import mlx.core as mx
+ import mlx.nn as nn
++
++from omlx.prefill_progress import decode_prompt_tokens
+
+ from ...patches.mlx_lm_mtp import batch_generator as bg
+ from ...patches.qwen35_verify_qmm import set_verify_qmm_armed
+@@ -51,6 +53,7 @@
+     history: list[mx.array] = field(default_factory=list)
+     history_len: int = 0
+     history_end: int | None = None
++    prompt_tokens: int = 0
+
+
+ @dataclass
+@@ -342,6 +345,7 @@
+     def bind_prompt_vocabulary(self, uid, prompt, output=None):
+         history = getattr(self.model, "_make_history_draft", None)
+         row = self._row(uid)
++        row.prompt_tokens = len(prompt)
+         row.draft_history = None
+         row.draft_vocabulary = None
+         if history is not None and output is not None and 4096 <= len(prompt) < 16384:
+@@ -406,9 +410,12 @@
+     def decode_scope(self, uids: Iterable[Any]):
+         previous = self.scope_uids
+         self.scope_uids = tuple(uids)
++        row = self._rows.get(self.scope_uids[0]) if len(self.scope_uids) == 1 else None
++        scope = decode_prompt_tokens.set(row.prompt_tokens if row is not None else 0)
+         try:
+             yield
+         finally:
++            decode_prompt_tokens.reset(scope)
+             self.scope_uids = previous
+
+     def release(self, uids: Iterable[Any]) -> None:
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -29,6 +29,8 @@
+ from mlx_lm.models.cache import ArraysCache, CacheList, KVCache
+
+ from omlx.prefill_progress import uncached_prefill_tokens
++
++from omlx.prefill_progress import decode_prompt_tokens
+
+ from . import kernels, source_precision_enabled
+ from .cache import Inkling2LocalKVCache
+@@ -1066,10 +1068,14 @@
+                 # Speculative verify rollback re-cuts the states from these.
+                 conv._omlx_verify_xp = dict(enumerate(windows))
+             keep = self._conv_k - 1
++            view_tail = (
++                independent and b == 1 and length in (3, 4)
++                and 4096 <= decode_prompt_tokens.get() < 16384
++            )
+             for slot, window in enumerate(windows):
+                 # A small copy, so the state does not pin the chunk's window.
+                 tail = window[:, -keep:]
+-                conv[slot] = tail if independent and b == 1 and length in (3, 4) else tail * 1.0
++                conv[slot] = tail if view_tail else tail * 1.0
+         return h
+
+     def _run_compiled_ring_visit(self, h, blocks, kv, conv, bank, keep_fourth=None):
+@@ -1162,6 +1168,13 @@
+             )
+         blocks: list = []
+         prelude = bank = None
++        early_submit = False
++        if independent and inputs.shape[1] in (3, 4):
++            prompt_length = decode_prompt_tokens.get()
++            early_submit = 16384 <= prompt_length < 32768
++            if 4096 <= prompt_length < 16384 and cache[0] is not None:
++                position = getattr(cache[0][0], "offset", None)
++                early_submit = isinstance(position, int) and 16384 <= position < 32768
+         for visit, ((idx, loop_pass), c) in enumerate(zip(self._schedule, cache)):
+             if idx == self._core_start:
+                 h, blocks, prelude, bank = self._begin_loop_pass(h, blocks, prelude, bank)
+@@ -1171,7 +1184,7 @@
+                 h, blocks, cache=c, bank=bank if loop_pass else None, independent=independent,
+                 keep_fourth=keep_fourth,
+             )
+-            if independent and inputs.shape[1] in (3, 4) and visit + 1 < self.num_visits:
++            if early_submit and visit + 1 < self.num_visits:
+                 mx.async_eval(h)
+         out = self._finalize_hidden(h, blocks)
+         if capture is not None and self.num_visits in capture:
+@@ -1427,8 +1440,9 @@
+             windows = getattr(conv, "_omlx_verify_xp", None)
+             if windows is None or kv.trim(rejected) != rejected:
+                 return False
++            short_verify = num_drafts in (2, 3) and 4096 <= decode_prompt_tokens.get() < 16384
+             for slot, window in windows.items():
+                 tail = window[:, keep : keep + width]
+-                conv[slot] = tail if window.shape[0] == 1 and num_drafts in (2, 3) else tail * 1.0
++                conv[slot] = tail if short_verify and window.shape[0] == 1 else tail * 1.0
+             conv._omlx_verify_xp = None
+         return True

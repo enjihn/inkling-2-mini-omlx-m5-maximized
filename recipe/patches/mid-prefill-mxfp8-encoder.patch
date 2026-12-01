@@ -1,0 +1,32 @@
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -375,17 +375,27 @@
+             w_outer = self.post_scale(idx)[..., None, None]
+             outer = (amax * w_outer) * (1.0 / 1536.0)
+             return (y * outer).astype(x.dtype)
++        prompt_tokens = uncached_prefill_tokens.get()
++        # Use the native row encoder with the existing gather product on full midrange chunks.
++        encode_only = (
++            self._simd_prefill_min_tokens == 16384 and 8192 <= prompt_tokens < 16384
++            and idx.size in (2047 * 8, 2048 * 8) and fresh_controller_prefill.get()
++            and kernels.supports_local_loop_projection()
++        )
+         if (
+             self._simd_prefill_min_tokens is not None
+-            and uncached_prefill_tokens.get() >= self._simd_prefill_min_tokens
++            and (prompt_tokens >= self._simd_prefill_min_tokens or encode_only)
+             and sorted_indices and input_rows is None and self.mode == "mxfp8"
+             and idx.ndim == 1 and idx.size >= 2048 and x.shape == (idx.size, 1, x.shape[-1])
+             and x.dtype == mx.bfloat16 and self.weight.shape[:2] == (128, 2304)
+             and x.shape[-1] in (1152, 2304) and mx.default_device() == mx.gpu
+             and self._nax_prefill
+         ):
++            from .shared_mxfp8 import encode
++
++            if encode_only:
++                return self(encode(x), idx, sorted_indices).astype(x.dtype)
+             from mxfp8_prefill_kernel import native_product
+-            from .shared_mxfp8 import encode
+ 
+             return native_product(self, encode(x), idx)
+         quantized_rows = kernels.mxfp8_gather_input(x)

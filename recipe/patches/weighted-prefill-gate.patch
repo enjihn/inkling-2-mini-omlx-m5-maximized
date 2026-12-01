@@ -1,0 +1,178 @@
+--- a/omlx/prefill_progress.py
++++ b/omlx/prefill_progress.py
+@@ -17,2 +17,3 @@
+ # Actual uncached input for the active external prefill, including its final token.
++weighted_gate_prefill = ContextVar("weighted_gate_prefill", default=False)
+ uncached_prefill_tokens = ContextVar("uncached_prefill_tokens", default=0)
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4674,3 +4674,3 @@
+         retain_prefill_pool = (
+-            4096 <= n_tokens <= 16385 and existing_cache is None and base_size == 0
++            4096 <= n_tokens <= 24577 and existing_cache is None and base_size == 0
+             and vlm_embeds is None and not boundary_enabled and self._prefill_memory_guard
+@@ -4680,3 +4680,7 @@
+             pool_scope.callback(mx.set_cache_limit, previous_limit)
++            from .prefill_progress import weighted_gate_prefill
++
++            gate_scope = weighted_gate_prefill.set(True)
++            pool_scope.callback(weighted_gate_prefill.reset, gate_scope)
+         use_pool = retain_prefill_pool or use_pool
+         while input_arr.shape[1] > 0:
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -26,3 +26,4 @@
+ import mlx.nn as nn
++from omlx.prefill_progress import weighted_gate_prefill
+ from mlx_lm.models.base import BaseModelArgs
+ from mlx_lm.models.cache import ArraysCache, CacheList, KVCache
+@@ -374,2 +375,3 @@
+         self._ucap = mx.array(args.mlp_up_softcap, dtype=mx.float32)
++        self._weighted_gate_caps = (args.mlp_gate_softcap, args.mlp_up_softcap)
+         self._source_precision = False
+@@ -393,3 +395,15 @@
+                 input_rows = order // inds.shape[-1]
++        if (
++            input_rows is not None and x.shape in ((2047, 2304), (2048, 2304))
++            and weighted_gate_prefill.get() and inds.shape == weights.shape == (x.shape[0], 8)
++            and x.dtype == mx.bfloat16 and weights.dtype == mx.float32
++            and self.w13.mode == self.w2.mode == "nvfp4" and self.w13._fused_nvfp4
++            and self.w13._nax_prefill and self.w2._wide_nvfp4_prefill
++            and self.w13.weight.shape == (128, 2304, 288) and self.w2.weight.shape == (128, 2304, 144)
++            and mx.default_device() == mx.gpu and kernels.supports_local_loop_projection()
++        ):
++            from .weighted_prefill_gate import weighted_down
++            gamma = weights.reshape(-1)[order]
++            return weighted_down(self, xe, idx, input_rows, gamma, self._weighted_gate_caps), inv
+         y = self.w13.source_forward(xe, idx, sort, input_rows=input_rows)
+         gamma = weights.reshape(-1)[order] if sort else weights
+--- /dev/null
++++ b/omlx/patches/inkling2/weighted_prefill_gate.py
+@@ -0,0 +1,127 @@
++# SPDX-License-Identifier: Apache-2.0
++"""Store the routed NVFP4 gate activation at half the gate/up output width."""
++from functools import cache, lru_cache
++import logging
++
++import mlx.core as mx
++
++from omlx.patches import m5_gather_qmm_nax as nax
++from nax_nvfp4_prefill import project, wide_nvfp4_input
++
++# The NAX kernel applies its FP32 outer scale before this store. The lookup
++# index is the BF16 code the standard gate projection writes to memory.
++_STORE = r"""
++template <typename T, typename DTile>
++METAL_FUNC void store_gate_lookup(thread const DTile& d, device T* out,
++        const int stride, const int rows, const device float* gamma,
++        const device float* gt, const device float* ut) {
++    static_assert(BaseNAXFrag::kElemCols == 4);
++    const short2 coord = BaseNAXFrag::get_coord();
++    STEEL_PRAGMA_UNROLL
++    for (short i = 0; i < DTile::kTileRows; ++i) {
++        STEEL_PRAGMA_UNROLL
++        for (short h = 0; h < BaseNAXFrag::kElemRows; ++h) {
++            const int r = i * BaseNAXFrag::kFragRows + h * BaseNAXFrag::kElemRowsJump + coord.y;
++            if (r >= rows) continue;
++            STEEL_PRAGMA_UNROLL
++            for (short j = 0; j < DTile::kTileCols; ++j) {
++                vec<T, 2> pair;
++                STEEL_PRAGMA_UNROLL
++                for (short c = 0; c < 2; ++c) {
++                    const short e = 4*h + 2*c;
++                    ushort g = as_type<ushort>(T(d.frag_at(i,j)[e]));
++                    ushort u = as_type<ushort>(T(d.frag_at(i,j)[e+1]));
++                    pair[c] = T((gt[g] * ut[u]) * gamma[r]);
++                }
++                int col = (j * BaseNAXFrag::kFragCols + coord.x) / 2;
++                *(device vec<T,2>*)(out + size_t(r)*stride + col) = pair;
++            }
++        }
++    }
++}
++"""
++_TABLE = r"""
++    const ushort code = ushort(thread_position_in_grid.x);
++    const float value = float(as_type<bfloat>(code));
++    const float opposite = 1.0f / (1.0f + precise::exp(abs(value)));
++    const float sigmoid = value < 0.0f ? opposite : 1.0f - opposite;
++    gate_table[code] = precise::tanh(value / gcap) * gcap * sigmoid;
++    up_table[code] = precise::tanh(value / ucap) * ucap;
++"""
++
++
++@lru_cache(maxsize=4)
++def _tables(gate_cap, up_cap):
++    kernel = mx.fast.metal_kernel(
++        name="inkling_bf16_swiglu_tables", source=_TABLE, header="#pragma clang fp contract(off)\n",
++        input_names=["gcap", "ucap"], output_names=["gate_table", "up_table"],
++    )
++    return kernel(
++        inputs=[mx.array(gate_cap, mx.float32), mx.array(up_cap, mx.float32)],
++        grid=(65536, 1, 1), threadgroup=(128, 1, 1),
++        output_shapes=[(65536,), (65536,)], output_dtypes=[mx.float32, mx.float32],
++    )
++
++
++@cache
++def _kernel():
++    source = nax._MM_SOURCE_TMPL.format(
++        q_type="using Q = omlx_gqmm::Fp4Q<GS>;", q_init="Q q{scales};",
++        db_tail=", 0, MAP, false, T, true", seg_tail=", 0, MAP, false, T, true",
++        row_map="row_map", store_tail=", omlx_gqmm::ActArgs<T>{}, outer, gamma, gt, ut",
++    )
++    header = nax._MM_HEADER
++    seg = "    if constexpr (kPair) {\n      if (sg_active)"
++    db = "  if constexpr (kPair) {\n    if (rows > 0)"
++    edits = [
++        ("// seg: mlx's segmented", _STORE + "\n// seg: mlx's segmented", 1),
++        ("const device float* outer = nullptr)",
++         "const device float* outer = nullptr, const device float* gamma = nullptr, "
++         "const device float* gt = nullptr, const device float* ut = nullptr)", 2),
++        ("y += size_t(row_start) * ldy + w_col;", "y += size_t(row_start) * half_n + w_col / 2;", 1),
++        (seg, """    if constexpr (SCALED) {
++      if (sg_active) {
++        store_gate_lookup(Dtile, y + tm * half_n + tn / 2, half_n, sgp_sm,
++                          gamma + row_start + tm, gt, ut);
++      }
++      return;
++    }
++""" + seg, 1),
++        (db, """  if constexpr (SCALED) {
++    if (rows > 0) {
++      const int col = y_col + kSN * int(sgid % kWN);
++      store_gate_lookup(D, y + size_t(row_start + m0) * half_n + col / 2,
++                        half_n, rows, gamma + row_start + m0, gt, ut);
++    }
++    return;
++  }
++""" + db, 1),
++    ]
++    for old, new, count in edits:
++        if header.count(old) != count:
++            raise ValueError(f"The pinned NAX gate store changed at {old!r}")
++        header = header.replace(old, new)
++    logging.getLogger(__name__).info("Using weighted NVFP4 prefill gate store")
++    return mx.fast.metal_kernel(
++        name="inkling_weighted_prefill_gate", source=source,
++        header=nax._read_mlx_headers(nax._MLX_MM_HEADERS) + header,
++        input_names=["x","w","scales","tiles","tile_count","params","row_map","outer","gamma","gt","ut"],
++        output_names=["y"],
++    )
++
++
++def weighted_down(bank, inputs, indices, row_map, gamma, caps):
++    normal, scale = wide_nvfp4_input(inputs)
++    outer = (scale[row_map] * bank.w13.post_scale(indices)[..., None, None]) * (1.0 / 1536.0)
++    lookup = _tables(*caps)
++    kernel = _kernel()
++
++    def store(**args):
++        args["inputs"].extend([gamma, *lookup])
++        args["output_shapes"] = [(indices.size, 1, 1152)]
++        return kernel(**args)
++
++    activation = project(store, bank.w13, normal.astype(mx.bfloat16), indices, row_map, outer=outer)
++    down_normal, down_scale = wide_nvfp4_input(activation, compact=True)
++    down_outer = (down_scale * bank.w2.post_scale(indices)[..., None, None]) * (1.0 / 1536.0)
++    return nax.sorted_nvfp4_scaled_bf16(down_normal, bank.w2.weight, bank.w2.scales, indices, down_outer)

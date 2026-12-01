@@ -1,0 +1,17 @@
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -391,6 +391,14 @@
+                 input_rows = order // inds.shape[-1]
+         y = self.w13.source_forward(xe, idx, sort, input_rows=input_rows)
+         gamma = weights.reshape(-1)[order] if sort else weights
++        if sort and x.shape[-2] >= 256 and self.w2.mode == "nvfp4":
++            from fused_expert_activation import project_prefill_down
++
++            projected = project_prefill_down(
++                self.w2, y, gamma, self._gcap, self._ucap, idx,
++            )
++            if projected is not None:
++                return projected, inv
+         act = _softcapped_swiglu(
+             y[..., 0::2], y[..., 1::2], self._gcap, self._ucap,
+             gamma[..., None, None],

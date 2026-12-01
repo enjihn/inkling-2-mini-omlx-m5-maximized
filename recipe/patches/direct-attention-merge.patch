@@ -1,0 +1,22 @@
+--- a/omlx/patches/inkling2/global_attention.py
++++ b/omlx/patches/inkling2/global_attention.py
+@@ -22,6 +22,7 @@
+ """Global verification attention for short Inkling blocks on M5 Max."""
+ 
+ from functools import lru_cache
++import os
+ 
+ import mlx.core as mx
+ 
+@@ -271,6 +272,11 @@
+ 
+ def merge_verify_partials(parts, shape, dtype, *, keep_fourth=None):
+     """Merge the 64 native singleton partitions for every query."""
++    if os.environ.get("INKLING_DIRECT_ATTENTION_MERGE") == "1" and dtype == mx.bfloat16 and shape[-1] == 128:
++        from verify_merge_vectors import merge
++
++        return merge(parts, shape, dtype, keep_fourth=keep_fourth, transpose=False, groups=8)
++
+     _, heads, rows, dim = shape
+     if keep_fourth is None:
+         _, merge = _metal_kernels()

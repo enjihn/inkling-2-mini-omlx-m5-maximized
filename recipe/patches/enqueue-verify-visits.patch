@@ -1,0 +1,9 @@
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -1103,4 +1103,6 @@
+                 keep_fourth=keep_fourth,
+             )
++            if independent and inputs.shape[1] in (3, 4) and visit + 1 < self.num_visits:
++                mx.async_eval(h)
+         out = self._finalize_hidden(h, blocks)
+         if capture is not None and self.num_visits in capture:

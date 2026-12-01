@@ -1,0 +1,84 @@
+diff --git a/omlx/engine_pool.py b/omlx/engine_pool.py
+--- a/omlx/engine_pool.py
++++ b/omlx/engine_pool.py
+@@ -88,4 +88,4 @@
+     bundled_inkling2_dspark_path,
+-    load_inkling2_dspark_drafter,
+ )
++from inkling_dflash2 import load_for_inkling
+ from .patches.minimax_m3_dspark import bundled_dspark_path, load_minimax_dspark_drafter
+@@ -4589,3 +4589,3 @@
+                             get_mlx_executor(),
+-                            load_inkling2_dspark_drafter,
++                            load_for_inkling,
+                             entry.model_path,
+diff --git a/omlx/speculative/dflash/drafter.py b/omlx/speculative/dflash/drafter.py
+--- a/omlx/speculative/dflash/drafter.py
++++ b/omlx/speculative/dflash/drafter.py
+@@ -464,2 +464,4 @@
+                 sampler = bg._resolve_draft_sampler(gen_batch, state)
++                if hasattr(self.model, "can_index"):
++                    row.use_full_draft_head = bool(bg._proc_list(gen_batch))
+             rows.append((state, row, context, anchor, sampler))
+@@ -504,2 +506,4 @@
+             sampler = bg._resolve_draft_sampler(gen_batch, state)
++            if hasattr(self.model, "can_index"):
++                row.use_full_draft_head = bool(bg._proc_list(gen_batch))
+         set_verify_qmm_armed(True)
+@@ -859,2 +863,7 @@
+         draft_hidden = model.norm(h) if anchor_slot else model.norm(h)[:, 1:]
++        can_index = getattr(model, "can_index", None)
++        if (can_index is not None and not self.adaptive and self.depth == 3 and batch == 1
++                and not getattr(rows[0][1], "use_full_draft_head", False)
++                and can_index(draft_hidden, rows[0][-1])):
++            draft_hidden = draft_hidden[:, :3]
+         if wide:
+diff --git a/omlx/speculative/dflash/kernels.py b/omlx/speculative/dflash/kernels.py
+--- a/omlx/speculative/dflash/kernels.py
++++ b/omlx/speculative/dflash/kernels.py
+@@ -102,4 +102,8 @@
+         acc = simd_sum(acc);
+-        if (lane == 0)
+-            scores[sg] = float(unary[row * C + int(sg)]) + acc;
++        if (lane == 0) {
++            float score = float(unary[row * C + int(sg)]) + acc;
++            if constexpr (INKLING_SOFTCAP)
++                score = 30.0f * precise::tanh(score / 30.0f);
++            scores[sg] = score;
++        }
+         threadgroup_barrier(mem_flags::mem_threadgroup);
+diff --git a/omlx/speculative/dflash/selection.py b/omlx/speculative/dflash/selection.py
+--- a/omlx/speculative/dflash/selection.py
++++ b/omlx/speculative/dflash/selection.py
+@@ -123,5 +123,10 @@
+     """``select_sampled`` in one launch with sparse q over the candidates."""
+-    batch, length, vocab = logits.shape
+-    candidates = top_k_indices(logits, selector.top_k).astype(mx.int32)
+-    unary = mx.take_along_axis(logits, candidates, axis=-1)
++    indexed = isinstance(logits, tuple)
++    if indexed:
++        candidates, unary, vocab = logits
++        batch, length = candidates.shape[:2]
++    else:
++        batch, length, vocab = logits.shape
++        candidates = top_k_indices(logits, selector.top_k).astype(mx.int32)
++        unary = mx.take_along_axis(logits, candidates, axis=-1)
+     projected = selector.hidden_projection(hidden)
+@@ -144,2 +149,3 @@
+     pcb = selector.predecessor_codebook.weight
++    after_correction = getattr(selector, "inkling_softcap", False)
+     tokens, logq = select_kernel()(
+@@ -153,5 +159,6 @@
+             params,
+-            mx.random.uniform(shape=(batch, length)),
++            (mx.contiguous(mx.random.uniform(shape=(batch, 7))[:, :length])
++             if indexed else mx.random.uniform(shape=(batch, length))),
+         ],
+-        template=[("P", length), ("R", pcb.shape[-1])],
++        template=[("P", length), ("R", pcb.shape[-1]), ("INKLING_SOFTCAP", after_correction)],
+         grid=(32 * selector.top_k * batch, 1, 1),
+@@ -203,2 +210,4 @@
+         scores = unary[:, position] + edges  # (batch, top_k)
++        if getattr(selector, "inkling_softcap", False):
++            scores = 30.0 * mx.tanh(scores / 30.0)
+         chosen = []

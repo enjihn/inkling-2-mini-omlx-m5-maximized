@@ -1,0 +1,26 @@
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -680,6 +680,23 @@
+                     xq, xk, xv, self.in_proj.weight, self._cuts
+                 )
+                 q, k, v, r, gate, sink = mx.split(projected, self._cuts, axis=-1)
++            elif (
++                self._selective_loop_projection and not independent and b == 1
++                and length in (2047, 2048) and xq.dtype == xk.dtype == xv.dtype == mx.bfloat16
++                and isinstance(self.in_proj, nn.Linear)
++                and self.in_proj.weight.dtype == mx.bfloat16
++                and self.in_proj.weight.shape == (8600, 2304)
++                and self._cuts[:3] == [3072, 4096, 5120]
++                and os.environ.get("OMLX_INKLING2_SLICED_PREFILL_PROJECTION") == "1"
++                and mx.default_device() == mx.gpu and kernels.supports_local_loop_projection()
++            ):
++                weight = self.in_proj.weight
++                q_end, k_end, v_end, rel_end, gate_end = self._cuts
++                q = xq @ weight[:q_end].T
++                k = xk @ weight[q_end:k_end].T
++                v = xv @ weight[k_end:v_end].T
++                tail = xq @ weight[v_end:].T
++                r, gate, sink = mx.split(tail, (rel_end - v_end, gate_end - v_end), axis=-1)
+             else:
+                 # Looped passes give q, k and v their own inputs; one stacked
+                 # projection serves all three.

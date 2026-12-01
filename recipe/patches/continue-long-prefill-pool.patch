@@ -1,0 +1,19 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4700,2 +4700,11 @@
+         use_pool = retain_prefill_pool or use_pool
++        # The last prompt token seeds decode. Size the pool for the preceding rows.
++        keep_long_pool = (
++            23 * 2048 < n_tokens - 1 < 32 * 2048
++            and use_long_prefill and use_pool and existing_cache is None
++            and self._prefill_memory_guard and self._memory_limit_bytes > 0
++        )
++        if keep_long_pool:
++            previous_limit = mx.set_cache_limit(32 * 1024 ** 3)
++            pool_scope.callback(mx.set_cache_limit, previous_limit)
+         while input_arr.shape[1] > 0:
+@@ -5018,3 +5027,3 @@
+                 and n_to_process == prefill_step_size == 2048
+-                and (retain_prefill_pool or _trace_processed_before % 4096 == 0)
++                and (retain_prefill_pool or keep_long_pool or _trace_processed_before % 4096 == 0)
+                 and self._current_usage_bytes() + mx.get_cache_memory() < self._memory_limit_bytes

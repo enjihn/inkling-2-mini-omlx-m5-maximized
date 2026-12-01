@@ -1,0 +1,32 @@
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -1172,13 +1172,17 @@
+             )
+         blocks: list = []
+         prelude = bank = None
++        submit_every_four = False
+         early_submit = False
+         if independent and inputs.shape[1] in (3, 4):
+             prompt_length = decode_prompt_tokens.get()
++            submit_every_four = 4096 <= prompt_length <= 6144
+-            early_submit = 16384 <= prompt_length < 32768 or prompt_length == 65536
++            early_submit = 16384 <= prompt_length <= 49155 or prompt_length == 65536
+             if 4096 <= prompt_length < 16384 and cache[0] is not None:
+                 position = getattr(cache[0][0], "offset", None)
+                 early_submit = isinstance(position, int) and 16384 <= position < 32768
++                if prompt_length == 8192 and isinstance(position, int) and 9216 <= position < 16384:
++                    submit_every_four = True
+         for visit, ((idx, loop_pass), c) in enumerate(zip(self._schedule, cache)):
+             if idx == self._core_start:
+                 h, blocks, prelude, bank = self._begin_loop_pass(h, blocks, prelude, bank)
+@@ -1188,7 +1192,9 @@
+                 h, blocks, cache=c, bank=bank if loop_pass else None, independent=independent,
+                 keep_fourth=keep_fourth,
+             )
+-            if early_submit and visit + 1 < self.num_visits:
++            if visit + 1 < self.num_visits and (
++                early_submit or (submit_every_four and (visit + 1) % 4 == 0)
++            ):
+                 mx.async_eval(h)
+         out = self._finalize_hidden(h, blocks)
+         if capture is not None and self.num_visits in capture:

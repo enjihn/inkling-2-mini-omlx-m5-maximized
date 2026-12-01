@@ -1,0 +1,39 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -95,2 +95,3 @@
+ from .prefill_helper.client import HelperError
++from wide_prefill_controller import fresh_controller_prefill
+ from .prefill_helper.session import MIN_TOKENS, HelperPrefill, PrefillHelperSession
+@@ -4831,2 +4832,6 @@
+                 _bind_prefill_prompt_ids(self.model, request)
++                controller_scope = fresh_controller_prefill.set(
++                    4096 <= n_tokens <= 16385 and existing_cache is None and base_size == 0
++                    and vlm_embeds is None and not boundary_enabled
++                )
+                 scope = uncached_prefill_tokens.set(n_tokens)
+@@ -4842,3 +4847,4 @@
+                     uncached_prefill_tokens.reset(scope)
++                    fresh_controller_prefill.reset(controller_scope)
+                 if capture_from is not None:
+                     self._dflash_seed_prefill(
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -29,2 +29,3 @@
+ from omlx.prefill_progress import uncached_prefill_tokens
++from wide_prefill_controller import fresh_controller_prefill, mix as mix_prefill_controller
+
+@@ -518,4 +519,14 @@
+     low = low.reshape(n, 2, rows, -1).sum(axis=1)
+     low = low.astype(mx.bfloat16).astype(mx.float32)
++    if (
++        not independent and length in (2047, 2048) and fresh_controller_prefill.get()
++        and b == 1 and n in (1, 3) and hidden == 2304
++        and message.shape == x.shape and low.shape == (n, length, 64)
++        and gain_forget.shape == (n, 64, 2 * hidden)
++        and low.dtype == gain_forget.dtype == x.dtype == message.dtype == mx.float32
++        and mx.default_device() == mx.gpu and kernels.supports_local_loop_projection()
++    ):
++        return mix_prefill_controller(low, gain_forget, x, message)
++
+     gates = _decode_row_matmul(low, gain_forget) if independent else low @ gain_forget
+     gates = gates.reshape(n, b, length, 2 * hidden)

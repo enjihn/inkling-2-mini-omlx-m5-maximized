@@ -1,0 +1,93 @@
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -502,6 +502,14 @@
+         )
+
+     def can_share_nvfp4(self, x, independent):
++        if (
++            independent and x.shape[0] == 1 and 5 <= x.shape[1] <= 8 and x.shape[2] == 2304
++            and x.dtype == mx.bfloat16 and mx.default_device() == mx.gpu
++        ):
++            return (
++                self._shared_nvfp4_verify and self.experts._source_precision
++                and self.experts.w13.mode == self.experts.w2.mode == "nvfp4"
++            )
+         return self._shared_nvfp4_verify and self._can_share_experts(x, independent, "nvfp4")
+
+     def can_share_mxfp8(self, x, independent):
+@@ -953,7 +961,8 @@
+         keep_fourth=None,
+     ):
+         fuse_output = (
+-            self._fuse_verify_output and independent and h.shape in ((1, 3, 2304), (1, 4, 2304))
++            self._fuse_verify_output and independent and h.shape[0] == 1
++            and 3 <= h.shape[1] <= 8 and h.shape[2] == 2304
+             and h.dtype == mx.bfloat16 and mx.default_device() == mx.gpu
+             and self.mlp.experts._source_precision
+             and isinstance(self.attn.o_proj, nn.Linear)
+--- a/omlx/patches/inkling2/shared_experts.py
++++ b/omlx/patches/inkling2/shared_experts.py
+@@ -185,6 +185,30 @@
+ """
+
+ _SOURCE = _ROUTE_GROUPS + _CHANNEL + _PROJECT
++
++# Five to eight tokens select up to 64 routes. Each owner writes at most four matches.
++_WIDE_ROUTE_GROUPS = _ROUTE_LOCATION + r"""
++    const uint expert = indices[route];
++    const uint lo_bit = indices[lane] == expert ? 1u << lane : 0u;
++    const uint hi_bit = lane + 32 < ROWS * 8 && indices[lane + 32] == expert ? 1u << lane : 0u;
++    uint lo = simd_sum(lo_bit);
++    uint hi = simd_sum(hi_bit);
++    const uint prior = (1u << (route & 31u)) - 1u;
++    const uint rank = route < 32 ? popcount(lo & prior) : popcount(lo) + popcount(hi & prior);
++    if (rank % 4u != 0) return;
++    lo = route < 32 ? lo & ~prior : 0u;
++    if (route >= 32) hi &= ~prior;
++    const uint count = min(4u, popcount(lo) + popcount(hi));
++    uint4 routes;
++    #pragma unroll
++    for (uint member = 0; member < 4; ++member) {
++        routes[member] = lo ? ctz(lo) : (hi ? 32u + ctz(hi) : route);
++        if (lo) lo &= lo - 1u;
++        else hi &= hi - 1u;
++    }
++"""
++_WIDE_SOURCE = _WIDE_ROUTE_GROUPS + _CHANNEL + _PROJECT.replace("ROWS == 4", "ROWS >= 4")
++
+ _MASKED_SOURCE = _ROUTE_LOCATION + _CHANNEL + r"""
+     const uint active = keep_fourth[0] ? 32u : 24u;
+     if (route >= active) {
+@@ -200,15 +224,19 @@
+ """ + _MATCH_ROUTES.replace("ROUTE_LIMIT", "active") + _PROJECT
+
+
+-@lru_cache(maxsize=2)
+-def _kernel(masked=False):
++@lru_cache(maxsize=3)
++def _kernel(masked=False, wide=False):
+     input_names = ["normal", "amax", "weights", "scales", "global_scale", "indices",
+                    "gamma", "gcap", "ucap"]
+     if masked:
+         input_names.append("keep_fourth")
++    name = "inkling_nvfp4_mask_fourth_row" if masked else "inkling_nvfp4_unsorted_shared_rows"
++    source = _MASKED_SOURCE if masked else _SOURCE
++    if wide:
++        name = "inkling_verify_wide_nvfp4_members"
++        source = _WIDE_SOURCE
+     return mx.fast.metal_kernel(
+-        name="inkling_nvfp4_mask_fourth_row" if masked else "inkling_nvfp4_unsorted_shared_rows",
+-        source=_MASKED_SOURCE if masked else _SOURCE,
++        name=name, source=source,
+         header="#pragma clang fp contract(off)\n" + _HEADER,
+         input_names=input_names,
+         output_names=["out"],
+@@ -223,7 +251,7 @@
+               projection.global_scale, inds, gamma, gcap, ucap]
+     if keep_fourth is not None:
+         inputs.append(keep_fourth)
+-    return _kernel(keep_fourth is not None)(
++    return _kernel(keep_fourth is not None, wide=5 <= inds.shape[0] <= 8)(
+         inputs=inputs,
+         template=[("K", k), ("N", n), ("ROWS", inds.shape[0]),
+                   ("SHARED", normal.shape[1] == 1), ("SWIGLU", swiglu)],

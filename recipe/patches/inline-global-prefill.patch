@@ -1,0 +1,48 @@
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -775,6 +775,8 @@
+             window=self.window,
+             left_padding=left_padding,
+             verify_row_attention=self._verify_row_attention or independent,
++            **({"native_prefill_cache": True} if not self.window and type(kv) is KVCache
++               and q.shape[2] in (2047, 2048) else {}),
+             shared_global_verify=self._shared_global_verify and independent,
+             pipelined_global_verify=self._pipelined_global_verify and independent,
+             **({"keep_fourth": keep_fourth} if keep_fourth is not None else {}),
+--- a/omlx/patches/inkling2/kernels.py
++++ b/omlx/patches/inkling2/kernels.py
+@@ -843,6 +843,7 @@
+     verify_row_attention: bool = False,
+     shared_global_verify: bool = False,
+     pipelined_global_verify: bool = False,
++    native_prefill_cache: bool = False,
+     keep_fourth=None,
+ ) -> mx.array:
+     """Attention with a relative bias band and per-query sink logits.
+@@ -894,6 +895,26 @@
+             for row in range(length)
+         ]
+         return mx.concatenate(rows, axis=2)
++    if (
++        not window and left_padding is None and b == 1 and length in (2047, 2048)
++        and q.shape == (1, 24, length, 128) and k.shape == v.shape
++        and k.shape[1] == 8 and k.shape[-1] == 128 and length <= k.shape[2] <= 65536
++        and rel.shape == (1, length, 24, 1024) and sink.shape == (1, length, 24)
++        and q.dtype == k.dtype == v.dtype == mx.bfloat16 and scale == 128 ** -0.5
++        and mx.default_device() == mx.gpu and supports_local_loop_projection()
++    ):
++        from omlx.prefill_progress import uncached_prefill_tokens
++
++        profile = os.environ.get("INKLING_INLINE_GLOBAL_PREFILL")
++        if profile == "1" or (profile == "long" and uncached_prefill_tokens.get() >= 16384):
++            from nax_global_prefill import attend_with_reference_tail
++
++            split_sink = (native_prefill_cache and k.shape[2] >= 14336
++                          and os.environ.get("INKLING_SEPARATE_SINK_TILE", "1") == "1")
++            return attend_with_reference_tail(
++                q, k, v, rel, sink, skip_empty=os.environ.get("INKLING_SKIP_EMPTY_TILES") == "1",
++                split_sink=split_sink,
++            )
+     if q.dtype == mx.bfloat16 and _use_flash(length, window):
+         return flash_banded_attention(
+             q, k, v, rel, sink, scale=scale, window=window, left_padding=left_padding

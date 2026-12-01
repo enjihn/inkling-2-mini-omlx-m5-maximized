@@ -1,0 +1,44 @@
+#!/bin/sh
+set -eu
+
+usage='Usage: ./recipe/install [--dspark | --dflash2]'
+with_dflash2=true
+case "$#:${1:-}" in
+  0:|1:--dflash2) ;;
+  1:--dspark) with_dflash2=false ;;
+  1:--help|1:-h) echo "$usage"; exit 0 ;;
+  *) echo "$usage" >&2; exit 2 ;;
+esac
+
+cd -P "$(dirname "$0")/.."
+if ! python3.13 -c 'import platform, sys; sys.exit((platform.system(), platform.machine()) != ("Darwin", "arm64"))'; then
+  echo 'Install arm64 Python 3.13 on the Mac before you run this command.' >&2
+  exit 1
+fi
+xcrun -sdk macosx metal --version
+
+python3.13 -m venv .venv
+PATH="$PWD/.venv/bin:$PATH"
+export PATH
+python -m pip install -c recipe/constraints.txt --upgrade pip
+python -m pip install -c recipe/constraints.txt -e . cmake nanobind setuptools
+make kernels PYTHON=python
+python -m pip check
+
+manifest=results/hub-manifest.json
+target=models/inkling-mini-native
+target_revision=$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["revision"])' "$manifest")
+hf download thinkingmachines/Inkling-2-Mini --revision "$target_revision" --local-dir "$target"
+receipt_dir=$(mktemp -d results/verification.XXXXXX)
+python scripts/verify_inkling2_snapshot.py "$target" "$manifest" "$receipt_dir/target.json"
+echo "Verified the official checkpoint. Receipt: $receipt_dir/target.json"
+
+if "$with_dflash2"; then
+  draft=drafts/inkling-mini-dflash2
+  hf download incoai/Inkling-2-Mini-DFlash2 config.json model.safetensors \
+    --revision 4f9088ea66c21f2b99ed657d1941c306b03e84d2 --local-dir "$draft"
+  python -c 'import sys; from recipe.runtime.inkling_dflash2 import verify_draft; verify_draft(sys.argv[1])' "$draft"
+  echo 'To start the server, run ./recipe/serve'
+else
+  echo 'To start the server, run ./recipe/serve --dspark'
+fi

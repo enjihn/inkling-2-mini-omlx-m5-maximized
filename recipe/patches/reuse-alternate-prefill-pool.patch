@@ -1,0 +1,68 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4661,2 +4661,4 @@
++        from os import getenv
++        use_pool = getenv("INKLING_ALTERNATE_PREFILL_POOL") == "1"
+         while input_arr.shape[1] > 0:
+             _trace_chunk_start = time.perf_counter()
+@@ -4738,7 +4738,7 @@
+                 request.benchmark_prefill_chunks.append(int(n_to_process))
+                 request.benchmark_requested_steps.append(int(prefill_step_size))
+ 
+-            _pre_active, _, _pre_cpu = Scheduler._chunk_memory_sample()
++            _pre_active, _pre_total, _pre_cpu = Scheduler._chunk_memory_sample()
+             # External prefill bypasses BatchGenerator, so it must establish
+             # the per-engine stream context itself. Native lazy primitives
+             # otherwise bind to the worker's unrelated default stream and can
+@@ -4845,7 +4845,7 @@
+                     if extra_kwargs:
+                         extra_kwargs = _advance_vlm_extra(extra_kwargs, n_to_process)
+             _trace_model_ms = (time.perf_counter() - _trace_model_start) * 1000.0
+-            _, _post_total, _post_cpu = Scheduler._chunk_memory_sample()
++            _post_active, _post_total, _post_cpu = Scheduler._chunk_memory_sample()
+             # Charge the chunk everything it grew above live arrays, including
+             # the pool it filled, so the next chunk after a clear is priced.
+             _throttle_pre = _pre_active + _pre_cpu
+@@ -4865,6 +4865,11 @@
+                         base_size + processed_tokens,
+                     )
+                 gathered_core = actual_gathered_core
++            unowned_pool = 0
++            if use_pool:
++                unowned_pool = Scheduler._unowned_pool_bytes(
++                    self, n_to_process, _pre_total - _pre_active, _post_total - _post_active
++                )
+             self._record_chunk_transient(
+                 n_to_process,
+                 _throttle_pre,
+@@ -4874,6 +4877,7 @@
+                 kv_len=base_size + processed_tokens,
+                 requested_step=prefill_step_size,
+                 gathered_core=gathered_core,
++                unowned_pool_bytes=unowned_pool,
+             )
+             self._maybe_record_fixed_state_bytes(prompt_cache)
+             # Enforcer-requested hard-pressure drain. The flag's normal
+@@ -4951,8 +4955,20 @@
+                 Scheduler._clear_cache(self)
+                 raise _PrefillAbortedError(abort_uids, processed_tokens)
+ 
+-            # Reclaim Metal intermediates between prefill chunks.
+-            Scheduler._clear_cache(self)
++            # Reuse the pool only while this text request has another chunk
++            # and both the allocator and the process have headroom.
++            reuse_pool = (
++                use_pool and vlm_embeds is None and input_arr.shape[1] > 0
++                and not boundary_enabled and self._prefill_memory_guard
++                and self._memory_limit_bytes > 0
++                and n_to_process == prefill_step_size == 2048 and _trace_processed_before % 4096 == 0
++                and self._current_usage_bytes() + mx.get_cache_memory() < self._memory_limit_bytes
++            )
++            if getattr(request, "benchmark_trace", False):
++                logger.info("External prefill pool: keep=%s free_buffers_mib=%.1f",
++                            reuse_pool, mx.get_cache_memory() / 2**20)
++            if not reuse_pool:
++                Scheduler._clear_cache(self)
+             if vlm_embeds is None:
+                 self._accrue_decode_debt(time.perf_counter() - _trace_chunk_start)
+             if getattr(request, "benchmark_trace", False):

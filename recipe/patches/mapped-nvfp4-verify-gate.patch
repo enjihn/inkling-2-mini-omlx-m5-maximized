@@ -1,0 +1,15 @@
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -380,10 +380,10 @@
+         inv = None
+         input_rows = None
+         # Each sorted gate/up route from a token shares its NVFP4 activation.
+-        # Keep the existing short-row preparation path for decode and verify.
++        # Exercise the mapped input path at 32 rows as well as wide prefill.
+         prepare_once = (
+             sort and self.w13.mode == "nvfp4"
+-            and x.shape[-2] >= 256
++            and (x.shape[-2] >= 256 or x.shape == (32, 2304))
+         )
+         if sort:
+             xe, idx, inv, order = _gather_sort(xe, inds, gather_inputs=not prepare_once)

@@ -1,0 +1,17 @@
+--- a/omlx/patches/inkling2/dspark.py
++++ b/omlx/patches/inkling2/dspark.py
+@@ -318,3 +318,4 @@
+             self._make_draft_vocabulary = vocabulary_builder(
+-                rank_path, lm_head.weight, self.markov_head, self.config.unpadded_vocab_size
++                rank_path, lm_head.weight, self.markov_head, self.config.unpadded_vocab_size,
++                tokenizer=getattr(target, "_inkling_wordform_tokenizer", None),
+             )
+--- a/omlx/patches/inkling2/vlm.py
++++ b/omlx/patches/inkling2/vlm.py
+@@ -100,2 +100,6 @@
+     processor = load_processor(path, True, eos_token_ids=model.config.eos_token_id)
++    if not lazy and model._source_precision:
++        tokenizer = getattr(getattr(processor, "tokenizer", None), "backend_tokenizer", None)
++        if callable(getattr(tokenizer, "decode_batch", None)) and callable(getattr(tokenizer, "encode_batch", None)):
++            object.__setattr__(model, "_inkling_wordform_tokenizer", tokenizer)
+     return model, processor

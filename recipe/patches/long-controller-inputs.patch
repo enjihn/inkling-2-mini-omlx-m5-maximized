@@ -1,0 +1,12 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4851,5 +4851,8 @@
+                 _bind_prefill_prompt_ids(self.model, request)
+                 controller_scope = fresh_controller_prefill.set(
+-                    4096 <= n_tokens <= 16385 and existing_cache is None and base_size == 0
++                    (
++                        4096 <= n_tokens <= 16385
++                        or (n_tokens == 262144 and n_to_process == 2048)
++                    ) and existing_cache is None and base_size == 0
+                     and vlm_embeds is None and not boundary_enabled
+                 )

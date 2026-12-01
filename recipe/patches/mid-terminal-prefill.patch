@@ -1,0 +1,44 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4679,7 +4679,7 @@
+         terminal_mode = os.environ.get("INKLING_TERMINAL_CACHE_PREFILL", "64k")
+         pool_mode = os.environ.get("INKLING_ALTERNATE_PREFILL_POOL", "64k")
+         use_terminal = terminal_mode == "1" or (terminal_mode == "64k" and use_long_prefill)
+-        if 16384 <= n_tokens <= 24577 and terminal_mode in ("64k", "1"):
++        if 11017 <= n_tokens <= 24577 and terminal_mode in ("64k", "1"):
+             use_terminal = (
+                 base_size == 0 and existing_cache is None and vlm_embeds is None
+                 and not boundary_enabled
+--- a/omlx/patches/inkling2/kernels.py
++++ b/omlx/patches/inkling2/kernels.py
+@@ -931,6 +931,13 @@
+         profile = os.environ.get("INKLING_INLINE_GLOBAL_PREFILL")
+         if short_global and profile in ("1", "long") and rel.dtype == sink.dtype == mx.bfloat16:
+             from nax_global_prefill import attend_with_reference_tail
++            if terminal_prefill and length == 2048 and uncached_prefill_tokens.get() >= 11017:
++                from omlx.prefill_progress import cache_only_prefill
++
++                if cache_only_prefill.get():
++                    from terminal_prefill_attention import tail_attention
++
++                    return tail_attention(q, k, v, rel, sink, skip_empty=True, virtual_sink=True)
+             return attend_with_reference_tail(q, k, v, rel, sink, skip_empty=True, virtual_sink=True)
+         if profile == "1" or (profile == "long" and uncached_prefill_tokens.get() >= 16384):
+             from nax_global_prefill import attend_with_reference_tail
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -1091,7 +1091,13 @@
+             return result, s2, s3
+         if (
+             self.attn._terminal_prefill and not independent and cache_only_prefill.get()
+-            and 16384 <= uncached_prefill_tokens.get() <= 24577 and mlp_input.shape == (1, 2048, 2304)
++            and (
++                11017 <= uncached_prefill_tokens.get() <= 24577
++                # The 64K schedule uses 31 full chunks followed by a partial chunk.
++                # The last prompt token seeds decode.
++                or 31 * 2048 < uncached_prefill_tokens.get() - 1 < 32 * 2048
++            )
++            and mlp_input.shape == (1, 2048, 2304)
+             and mlp_input.dtype == mx.bfloat16 and mx.default_device() == mx.gpu
+             and self.mlp.experts._source_precision
+             and self.mlp.experts.w2._simd_prefill_min_tokens == 16384

@@ -1,0 +1,12 @@
+--- a/omlx/cache/paged_ssd_cache.py
++++ b/omlx/cache/paged_ssd_cache.py
+@@ -1015,7 +1015,8 @@
+     """
+     np_dtype = _ST_DTYPE_TO_NP[dtype_str]
+     np_arr = np.frombuffer(raw, dtype=np_dtype)
+-    arr = mx.array(np_arr)
++    # Large snapshot tensors can share their backing storage with MLX.
++    arr = mx.from_dlpack(np_arr) if len(raw) >= 65536 else mx.array(np_arr)
+     if dtype_str == "BF16":
+         arr = arr.view(mx.bfloat16)
+     return arr.reshape(shape)

@@ -1,0 +1,143 @@
+--- a/omlx/patches/inkling2/dspark.py
++++ b/omlx/patches/inkling2/dspark.py
+@@ -16,6 +16,7 @@
+
+ import json
+ import logging
++import os
+ from dataclasses import dataclass
+ from pathlib import Path
+ from typing import Any
+@@ -245,7 +246,7 @@
+         for uid in uids:
+             self._f_rnn.pop(uid, None)
+
+-    def apply_step_logits(self, base_logits: mx.array, prev_tokens: mx.array):
++    def apply_step_logits(self, base_logits: mx.array, prev_tokens: mx.array, *, vocabulary=None):
+         state = self._state
+         dtype = state.dtype
+         inputs = mx.concatenate(
+@@ -264,11 +265,17 @@
+         blend = ((1.0 - gate) * mx.tanh(proj[:, r : 2 * r]).astype(dtype)).astype(dtype)
+         self._state = kept + blend
+         latent = mx.tanh(proj[:, 2 * r :]).astype(dtype)
+-        bias = latent @ self._fold_weight.T + self._fold_bias
++        if vocabulary is None:
++            bias = latent @ self._fold_weight.T + self._fold_bias
++        else:
++            bias = latent @ vocabulary.folded.T + vocabulary.bias
+         self._step += 1
+         logits = base_logits.astype(mx.float32) + bias.astype(mx.float32)
+         if self._softcap:
+             logits = mx.tanh(logits / self._softcap) * self._softcap
++        if vocabulary is not None:
++            full = mx.full((logits.shape[0], vocabulary.full_size), -mx.inf, dtype=mx.float32)
++            return mx.put_along_axis(full, vocabulary.ids[None, :], logits, axis=-1)
+         if self._vocab_bias is not None:
+             logits = logits + self._vocab_bias
+         return logits
+@@ -308,6 +315,12 @@
+             layer.self_attn._mix_weight = layer.dflare_norm.weight
+         self.markov_head._alpha = alpha[-1]
+         self.markov_head.fold(lm_head)
++        if rank_path := os.environ.get("INKLING_PROMPT_DRAFT_RANK"):
++            from prompt_draft_vocabulary import vocabulary_builder
++
++            self._make_draft_vocabulary = vocabulary_builder(
++                rank_path, lm_head.weight, self.markov_head, self.config.unpadded_vocab_size
++            )
+         # Generation runs on another thread; nothing lazy may outlive the load.
+         lazy = [layer.self_attn._alpha for layer in self.layers]
+         lazy.append(self.markov_head._alpha)
+--- a/omlx/speculative/dflash/drafter.py
++++ b/omlx/speculative/dflash/drafter.py
+@@ -339,6 +339,11 @@
+                     best = (key, kept, take)
+         return best
+
++    def bind_prompt_vocabulary(self, uid, prompt):
++        build = getattr(self.model, "_make_draft_vocabulary", None)
++        if build is not None:
++            self._row(uid).draft_vocabulary = build(prompt)
++
+     def bind_uid(self, request_id: str, uid: Any) -> None:
+         self._request_uids[request_id] = uid
+         self._uid_requests[uid] = request_id
+@@ -879,7 +884,9 @@
+         draft_hidden = model.norm(h) if anchor_slot else model.norm(h)[:, 1:]
+         if wide:
+             draft_hidden = draft_hidden.astype(dtype)
+-        logits = model._logits(draft_hidden)
++        vocabulary = getattr(rows[0][1], "draft_vocabulary", None) if batch == 1 else None
++        logits = (model._logits(draft_hidden) if vocabulary is None
++                  else draft_hidden @ vocabulary.head.T)
+         samplers = [sampler for *_, sampler in rows]
+         selector = getattr(model, "candidate_selector", None)
+         if markov is not None:
+@@ -888,7 +895,7 @@
+                 # Predraft buffers can also contain rejected verification rows.
+                 committed_lengths = lengths if counts is None else counts
+                 prepare(draft_hidden, h_ctx, committed_lengths, uids)
+-            proposals = selection.select_markov(markov, logits, anchors, samplers)
++            proposals = selection.select_markov(markov, logits, anchors, samplers, vocabulary=vocabulary)
+         elif selector is not None and selection.fused_select_eligible(
+             selector, draft_hidden
+         ):
+--- a/omlx/speculative/dflash/selection.py
++++ b/omlx/speculative/dflash/selection.py
+@@ -37,7 +37,7 @@
+     return out
+
+
+-def select_markov(markov, logits, anchors, samplers) -> list[tuple]:
++def select_markov(markov, logits, anchors, samplers, *, vocabulary=None) -> list[tuple]:
+     """DSpark proposals: each position adds the Markov transition from the
+     previously chosen token, left to right.
+
+@@ -48,7 +48,10 @@
+     prev = anchors.reshape(-1)
+     tokens, accepts = [], [[] for _ in range(batch)]
+     for step in range(logits.shape[1]):
+-        step_logits = markov.apply_step_logits(logits[:, step], prev)
++        if vocabulary is None:
++            step_logits = markov.apply_step_logits(logits[:, step], prev)
++        else:
++            step_logits = markov.apply_step_logits(logits[:, step], prev, vocabulary=vocabulary)
+         if all(sampler is None for sampler in samplers):
+             prev = mx.argmax(step_logits, axis=-1)
+         else:
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -6061,10 +6061,13 @@
+         ):
+             drafter.keep_prompt_tail(request.request_id, request.prompt_token_ids)
+
+-    def _dflash_bind_uid(self, request_id: str, uid: int) -> None:
++    def _dflash_bind_uid(self, request_id: str, uid: int, prompt_ids=None) -> None:
+         drafter = _block_drafter_for(self.model)
+         if drafter is not None:
+             drafter.bind_uid(request_id, uid)
++            bind_vocabulary = getattr(drafter, "bind_prompt_vocabulary", None)
++            if bind_vocabulary is not None and prompt_ids is not None:
++                bind_vocabulary(uid, prompt_ids)
+
+     def _clear_request_admission_bookkeeping(self, request_id: str) -> None:
+         _mtp_priming.release_request(getattr(self, "model", None), request_id)
+@@ -7828,7 +7831,7 @@
+             try:
+                 _register_uid_rows(self.model, uids, [state.sampler], [per_row_lps])
+                 _mtp_priming.bind_uid(self.model, request.request_id, uid)
+-                self._dflash_bind_uid(request.request_id, uid)
++                self._dflash_bind_uid(request.request_id, uid, request.prompt_token_ids)
+                 if hasattr(self.model, "register_rope_delta"):
+                     self.model.register_rope_delta(uid, request.rope_deltas)
+                 _mark_text_positions(self.model, request, uid)
+@@ -14372,7 +14375,7 @@
+                 _register_uid_rows(self.model, uids, [sampler], [per_row_lps])
+                 uid = uids[0]
+                 _mtp_priming.bind_uid(self.model, request.request_id, uid)
+-                self._dflash_bind_uid(request.request_id, uid)
++                self._dflash_bind_uid(request.request_id, uid, request.prompt_token_ids)
+                 self.request_id_to_uid[request.request_id] = uid
+                 self.uid_to_request_id[uid] = request.request_id
+                 now = time.monotonic()

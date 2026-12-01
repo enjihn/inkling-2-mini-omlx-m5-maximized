@@ -1,0 +1,21 @@
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -193,7 +193,18 @@
+     return (x[..., None, :] @ weight).squeeze(-2)
+ 
+ 
++_SHARE_DENSE_INPUT = os.environ.get("OMLX_INKLING2_SHARED_DENSE_INPUT") == "1"
++
++
+ def _decode_linear(projection, x, independent):
++    if (
++        _SHARE_DENSE_INPUT and independent and x.shape in ((1, 3, 2304), (1, 4, 2304))
++        and projection.weight.shape in ((8600, 2304), (6552, 2304), (1056, 2304))
++        and x.dtype == projection.weight.dtype == mx.bfloat16 and mx.default_device() == mx.gpu
++    ):
++        from shared_decode_projection import shared_decode_projection
++
++        return shared_decode_projection(x, projection.weight)
+     if independent:
+         return _decode_row_matmul(x, projection.weight.T)
+     return projection(x)

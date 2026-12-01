@@ -1,0 +1,2 @@
+# A unified diff marks an empty context line with a single space.
+recipe/patches/*.patch whitespace=-blank-at-eol,-blank-at-eof

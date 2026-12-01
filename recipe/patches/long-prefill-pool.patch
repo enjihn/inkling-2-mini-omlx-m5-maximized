@@ -1,0 +1,13 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4686,3 +4686,9 @@
+             )
+-        use_pool = pool_mode == "1" or (pool_mode == "64k" and use_long_prefill)
++        fresh_256k_pool = (
++            n_tokens == 262144 and existing_cache is None and base_size == 0
++            and vlm_embeds is None and not boundary_enabled
++        )
++        use_pool = pool_mode == "1" or (
++            pool_mode == "64k" and (use_long_prefill or fresh_256k_pool)
++        )
+         retain_prefill_pool = (

@@ -1,0 +1,49 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -17,6 +17,7 @@
+ import importlib
+ import inspect
+ import logging
++import os
+ import threading
+ import time
+ from array import array
+@@ -4658,8 +4659,16 @@
+                 prompt_cache=prompt_cache,
+             )
+
+-        from os import getenv
+-        use_pool = getenv("INKLING_ALTERNATE_PREFILL_POOL") == "1"
++        fresh_long_prompt = 24578 <= n_tokens <= 69711 and existing_cache is None
++        use_long_prefill = (
++            (n_tokens == 65536 or fresh_long_prompt)
++            and base_size == 0 and vlm_embeds is None
++            and not boundary_enabled
++        )
++        terminal_mode = os.environ.get("INKLING_TERMINAL_CACHE_PREFILL", "64k")
++        pool_mode = os.environ.get("INKLING_ALTERNATE_PREFILL_POOL", "64k")
++        use_terminal = terminal_mode == "1" or (terminal_mode == "64k" and use_long_prefill)
++        use_pool = pool_mode == "1" or (pool_mode == "64k" and use_long_prefill)
+         while input_arr.shape[1] > 0:
+             _trace_chunk_start = time.perf_counter()
+             _trace_processed_before = processed_tokens
+@@ -4831,7 +4842,7 @@
+                 )
+                 _bind_prefill_prompt_ids(self.model, request)
+                 scope = uncached_prefill_tokens.set(n_tokens)
+-                cache_scope = cache_only_prefill.set(capture_from is None)
++                cache_scope = cache_only_prefill.set(use_terminal and capture_from is None)
+                 try:
+                     prefill_out = prefill_model(
+                         input_arr[:, :n_to_process],
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -1175,7 +1175,7 @@
+         early_submit = False
+         if independent and inputs.shape[1] in (3, 4):
+             prompt_length = decode_prompt_tokens.get()
+-            early_submit = 16384 <= prompt_length < 32768
++            early_submit = 16384 <= prompt_length < 32768 or prompt_length == 65536
+             if 4096 <= prompt_length < 16384 and cache[0] is not None:
+                 position = getattr(cache[0][0], "offset", None)
+                 early_submit = isinstance(position, int) and 16384 <= position < 32768

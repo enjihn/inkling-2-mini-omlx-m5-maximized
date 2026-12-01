@@ -1,0 +1,33 @@
+--- a/omlx/cache/type_handlers.py
++++ b/omlx/cache/type_handlers.py
+@@ -482,11 +482,16 @@
+             CacheStateAxisInfo(name="values", sequence_axis=2, sliceable=False),
+         )
+
+     def serialize_state(self, cache_obj: Any) -> tuple[Any, ...]:
+         # Chronological attention views omit the slots reserved for rollback.
+-        return cache_obj.keys, cache_obj.values
++        # Ring writes change each array handle in place. A separate view
++        # keeps this boundary intact when a later request updates the ring.
++        return tuple(
++            buffer[:] if buffer is not None else None
++            for buffer in (cache_obj.keys, cache_obj.values)
++        )
+
+     def serialize_meta_state(self, cache_obj: Any) -> tuple[Any, ...]:
+         return cache_obj.offset, cache_obj.window, cache_obj.capacity, cache_obj._oldest
+
+     def _get_meta_state_keys(self) -> tuple[str, ...]:
+@@ -522,11 +527,11 @@
+             or not 0 < window <= capacity or offset < 0
+             or not max(0, offset - capacity) <= oldest <= max(0, offset - window)
+         ):
+             return None
+         cache = Inkling2LocalKVCache(window, capacity - window)
+-        cache.state = (keys, values, offset, window, capacity, oldest)
++        cache.state = (keys[:], values[:], offset, window, capacity, oldest)
+         return cache
+
+
+ class ChunkedKVCacheHandler(KVCacheHandler):
+     """Preserve the absolute position of a front-trimmed attention cache."""

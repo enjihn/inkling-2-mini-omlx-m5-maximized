@@ -1,0 +1,56 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4626,6 +4626,14 @@
+             raise ValueError(
+                 "DeepSeek V4 image prefill requires an uncached image prefix"
+             )
++
++        scoped_prefill = (
++            4096 <= n_tokens <= 16384 and existing_cache is None and base_size == 0
++            and vlm_embeds is None and not boundary_enabled
++        )
++        if scoped_prefill:
++            from inkling_metal_budget import prefill_budget
++            pool_scope.enter_context(prefill_budget())
+
+         # Prefill tokens[0:N-1] (leave last token for insert())
+         prefill_tokens = tokens[:-1]
+@@ -4899,7 +4907,13 @@
+                     self._dflash_seed_prefill(
+                         request, prefill_out, capture_from, chunk_start + capture_from
+                     )
+-                mx.eval([c.state for c in prompt_cache])
++                state = [c.state for c in prompt_cache]
++                if scoped_prefill and capture_from is not None:
++                    # Evaluate the retained draft inputs under the prefill limit.
++                    drafter = _block_drafter_for(self.model)
++                    if drafter is not None:
++                        state.extend(drafter._request_seeds.get(request.request_id, []))
++                mx.eval(state)
+                 input_arr = input_arr[:, n_to_process:]
+                 if embeds_array is not None:
+                     embeds_array = embeds_array[:, n_to_process:]
+--- a/scripts/serve_inkling2.py
++++ b/scripts/serve_inkling2.py
+@@ -44,6 +44,7 @@
+     depth = parser.add_mutually_exclusive_group()
+     depth.add_argument("--adaptive-depth", type=int, choices=range(1, 8))
+     depth.add_argument("--fixed-depth", type=int, choices=range(1, 8))
++    parser.add_argument("--scoped-mlx-lib", type=Path, required=True)
+     args = parser.parse_args()
+     if args.fast_vocab and not args.source_precision:
+         parser.error("--fast-vocab requires --source-precision")
+@@ -132,7 +133,12 @@
+         command.append("--no-cache")
+     if args.memory_guard:
+         command.extend(["--memory-guard", args.memory_guard])
+-    os.execve(executable, command, env)
++    paths = [str(args.scoped_mlx_lib)]
++    if env.get("DYLD_LIBRARY_PATH"):
++        paths.append(env["DYLD_LIBRARY_PATH"])
++    env["DYLD_LIBRARY_PATH"] = os.pathsep.join(paths)
++    # The shell in the console-script shim can strip the loader environment.
++    os.execve(sys.executable, [sys.executable, "-m", "omlx.cli", *command[1:]], env)
+
+
+ if __name__ == "__main__":

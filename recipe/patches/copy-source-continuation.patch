@@ -1,0 +1,96 @@
+diff --git a/omlx/patches/mlx_lm_mtp/context_copy.py b/omlx/patches/mlx_lm_mtp/context_copy.py
+--- a/omlx/patches/mlx_lm_mtp/context_copy.py
++++ b/omlx/patches/mlx_lm_mtp/context_copy.py
+@@ -24,6 +24,7 @@
+ 
+ from __future__ import annotations
+ 
++import logging
+ from typing import Dict, List, Sequence
+ 
+ import numpy as np
+@@ -60,10 +61,18 @@
+     contiguous ascending run. Tokens appended later go into a dict.
+     """
+ 
+-    def __init__(self, wide_window: bool = False, *, wide_limit: int | None = None) -> None:
++    def __init__(
++        self, wide_window: bool = False, *, wide_limit: int | None = None,
++        continue_source_span: bool = False,
++    ) -> None:
+         """Configure the longest copy supported by this target's verify window."""
+         self._wide_window = wide_window
+         self._wide_limit = wide_limit
++        self._continue_source_span = wide_window and continue_source_span
++        self._proposal_start: int | None = None
++        self._bonus_source: int | None = None
++        self._next_source: int | None = None
++        self._reported_source_span = False
+         self._ids: List[int] = []
+         self._sorted_keys = np.zeros(0, dtype=np.int64)
+         self._sorted_ends = np.zeros(0, dtype=np.int64)
+@@ -99,6 +108,15 @@
+         if rebuilt:
+             self._rebuild(history)
+             ids = self._ids
++        if self._continue_source_span:
++            bonus = self._bonus_source
++            self._bonus_source = None
++            self._next_source = None
++            # The accepted drafts were already checked. The bonus must also
++            # match the source before we extend that same span.
++            if not rebuilt and bonus is not None and bonus < len(ids) and len(committed):
++                if ids[bonus] == committed[-1]:
++                    self._next_source = bonus + 1
+         recent = self._recent
+         for token in committed:
+             ids.append(token)
+@@ -114,6 +132,11 @@
+ 
+     def propose(self, limit: int) -> List[int]:
+         """Tokens that followed the longest earlier match of the tail."""
++        next_source = None
++        if self._continue_source_span:
++            next_source = self._next_source
++            self._next_source = None
++            self._proposal_start = None
+         if self._quiet:
+             self._quiet -= 1
+             return []
+@@ -121,6 +144,13 @@
+         n = len(ids)
+         if limit < _MIN_COPY or n <= _ENTER_MATCH:
+             return []
++        wide_limit = MAX_COPY if self._wide_limit is None else self._wide_limit
++        if next_source is not None and limit >= wide_limit and next_source + wide_limit <= n:
++            self._proposal_start = next_source
++            if not self._reported_source_span:
++                self._reported_source_span = True
++                logging.getLogger(__name__).info("Inkling continued copy from the same source span")
++            return ids[next_source : next_source + wide_limit]
+         key = _key(ids[-3], ids[-2], ids[-1])
+         # Newest first; the tail's own entry is skipped below.
+         candidates = list(reversed(self._recent.get(key, ())))
+@@ -145,15 +175,21 @@
+         if best_len < _ENTER_MATCH:
+             return []
+         verbatim = self._wide_window and self._wide and best_len == _MAX_MATCH
+-        wide_limit = MAX_COPY if self._wide_limit is None else self._wide_limit
+         take = min(limit, wide_limit if verbatim else _NARROW_COPY)
+         copied = ids[best_end + 1 : best_end + 1 + take]
++        if self._continue_source_span and len(copied) >= _MIN_COPY:
++            self._proposal_start = best_end + 1
+         return copied if len(copied) >= _MIN_COPY else []
+ 
+     def observe(self, accepted: int, drafted: int) -> None:
+         """Allow a wide copy after one accepted whole; pause copies after
+         several rounds whose first token missed."""
+         self._wide = accepted == drafted
++        if self._continue_source_span:
++            self._bonus_source = (
++                self._proposal_start + drafted
++                if self._wide and self._proposal_start is not None else None
++            )
+         if accepted:
+             self._misses = 0
+             return

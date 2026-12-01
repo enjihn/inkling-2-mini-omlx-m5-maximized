@@ -1,0 +1,77 @@
+--- a/omlx/prefill_progress.py
++++ b/omlx/prefill_progress.py
+@@ -11,7 +11,12 @@
+ 
+ import threading
+ import time
++from contextvars import ContextVar
+ from typing import Any, Dict, List, Optional
++
++
++# Actual uncached input for the active external prefill, including its final token.
++uncached_prefill_tokens = ContextVar("uncached_prefill_tokens", default=0)
+ 
+ 
+ class PrefillProgressTracker:
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -94,7 +94,7 @@
+ from .prefill_helper.adapter import Capture
+ from .prefill_helper.client import HelperError
+ from .prefill_helper.session import MIN_TOKENS, HelperPrefill, PrefillHelperSession
+-from .prefill_progress import get_prefill_tracker
++from .prefill_progress import get_prefill_tracker, uncached_prefill_tokens
+ from .prefill_transient_tracker import PrefillTransientTracker
+ from .request import (
+     Request,
+@@ -4829,11 +4829,15 @@
+                     first_chunk=processed_tokens == 0,
+                 )
+                 _bind_prefill_prompt_ids(self.model, request)
+-                prefill_out = prefill_model(
+-                    input_arr[:, :n_to_process],
+-                    cache=prompt_cache,
+-                    **model_kwargs,
+-                )
++                scope = uncached_prefill_tokens.set(n_tokens)
++                try:
++                    prefill_out = prefill_model(
++                        input_arr[:, :n_to_process],
++                        cache=prompt_cache,
++                        **model_kwargs,
++                    )
++                finally:
++                    uncached_prefill_tokens.reset(scope)
+                 if capture_from is not None:
+                     self._dflash_seed_prefill(
+                         request, prefill_out, capture_from, chunk_start + capture_from
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -27,6 +27,8 @@
+ import mlx.nn as nn
+ from mlx_lm.models.base import BaseModelArgs
+ from mlx_lm.models.cache import ArraysCache, CacheList, KVCache
++
++from omlx.prefill_progress import uncached_prefill_tokens
+ 
+ from . import kernels, source_precision_enabled
+ from .cache import Inkling2LocalKVCache
+@@ -269,6 +271,8 @@
+         self.bits = spec["bits"]
+         self.group_size = spec["group_size"]
+         self._fused_nvfp4 = os.environ.get("OMLX_INKLING2_FUSED_NVFP4") == "1"
++        profile = os.environ.get("OMLX_INKLING2_NATIVE_MXFP8_PREFILL")
++        self._simd_prefill_min_tokens = {"1": 0, "long": 16384}.get(profile)
+         self._short_nvfp4 = os.environ.get("OMLX_INKLING2_SHORT_NVFP4") == "1"
+         self._nax_prefill = (
+             os.environ.get("OMLX_INKLING2_NAX_PREFILL") == "1"
+@@ -368,7 +372,8 @@
+             return (y * outer).astype(x.dtype)
+         quantized_rows = kernels.mxfp8_gather_input(x)
+         if (
+-            os.environ.get("OMLX_INKLING2_NATIVE_MXFP8_PREFILL") == "1"
++            self._simd_prefill_min_tokens is not None
++            and uncached_prefill_tokens.get() >= self._simd_prefill_min_tokens
+             and sorted_indices and input_rows is None and self.mode == "mxfp8"
+             and idx.ndim == 1 and idx.size >= 2048 and x.shape == (idx.size, 1, x.shape[-1])
+             and x.dtype == mx.bfloat16 and self.weight.shape[:2] == (128, 2304)

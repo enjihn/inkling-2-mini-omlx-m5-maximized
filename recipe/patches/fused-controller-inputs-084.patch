@@ -1,0 +1,65 @@
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -569,23 +569,35 @@
+     [N, r, 2H], both FP32 copies of BF16 weights. Sliding attention can pass
+     one shared [B, L, H] source for its query, key and value controllers.
+     """
+-    if x.ndim == 3:
+-        normalized_x = mx.broadcast_to(_unit_rms(x), message.shape)
++    n, b, length, hidden = message.shape
++    rows = b * length
++    fused_inputs = (
++        not independent and fresh_controller_prefill.get() and uncached_prefill_tokens.get() >= 8192
++        and length in (2047, 2048) and b == 1 and n in (1, 3) and hidden == 2304
++        and x.dtype == message.dtype == mx.float32 and kernels.supports_local_loop_projection()
++        and mx.default_device() == mx.gpu
++    )
++    if fused_inputs:
++        from normalized_controller_inputs import normalized_inputs, rounded_low
++
+         x = mx.broadcast_to(x, message.shape)
++        z = normalized_inputs(x, message)
+     else:
+-        normalized_x = _unit_rms(x)
+-    n, b, length, hidden = x.shape
+-    rows = b * length
+-    # Like the reference, the down projection takes BF16-rounded inputs,
+-    # accumulates in FP32 and rounds once. It runs as a batched matmul over
+-    # the halves: a single [rows, 2H] x [2H, r] matmul gets a row-count
+-    # dependent kernel, so prefill chunking would change the result.
+-    z = mx.stack([normalized_x, _unit_rms(message)], axis=1)
+-    z = z.astype(mx.bfloat16).astype(mx.float32).reshape(2 * n, rows, hidden)
++        if x.ndim == 3:
++            normalized_x = mx.broadcast_to(_unit_rms(x), message.shape)
++            x = mx.broadcast_to(x, message.shape)
++        else:
++            normalized_x = _unit_rms(x)
++        z = mx.stack([normalized_x, _unit_rms(message)], axis=1)
++        z = z.astype(mx.bfloat16).astype(mx.float32).reshape(2 * n, rows, hidden)
++    # Keep the separate halves and the original matmul accumulation order.
+     down = down.reshape(2 * n, hidden, -1)
+     low = _decode_row_matmul(z, down) if independent else z @ down
+-    low = low.reshape(n, 2, rows, -1).sum(axis=1)
+-    low = low.astype(mx.bfloat16).astype(mx.float32)
++    if fused_inputs:
++        low = rounded_low(low)
++    else:
++        low = low.reshape(n, 2, rows, -1).sum(axis=1)
++        low = low.astype(mx.bfloat16).astype(mx.float32)
+     if (
+         not independent and length in (2047, 2048) and fresh_controller_prefill.get()
+         and b == 1 and n in (1, 3) and hidden == 2304
+@@ -992,7 +1004,12 @@
+                 and 256 <= h.shape[1] <= 2048 and fresh_controller_prefill.get()
+                 and uncached_prefill_tokens.get() <= 3 * 2048 + 1
+             )
+-            source = xq if shared_source else mx.stack([xq, xk, xv])
++            if (not independent and fresh_controller_prefill.get() and uncached_prefill_tokens.get() >= 8192
++                    and h.shape[1] in (2047, 2048) and h.shape[0] == 1):
++                source = (mx.broadcast_to(xq, (3, *xq.shape)) if xq is xk and xk is xv
++                          else mixed.transpose(2, 0, 1, 3))
++            else:
++                source = xq if shared_source else mx.stack([xq, xk, xv])
+             xq, xk, xv = _mix_messages(
+                 source,
+                 messages[:, :, :3].transpose(2, 0, 1, 3),

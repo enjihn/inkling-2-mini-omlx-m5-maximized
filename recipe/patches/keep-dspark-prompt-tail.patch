@@ -1,0 +1,62 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -6046,6 +6046,15 @@
+         drafter.seed_request(
+             request.request_id, [layer[:, keep_from:] for layer in hidden], position
+         )
++        if (
++            self.block_aware_cache is not None
++            and getattr(drafter.model, "raw_context", False) is True
++            and request.vlm_inputs_embeds is None
++            and not request.vlm_extra_keys_for_cache
++            and self._seeded_prefix_drafter(request) is drafter
++            and position + hidden[0].shape[1] - keep_from == len(request.prompt_token_ids) - 1
++        ):
++            drafter.keep_prompt_tail(request.request_id, request.prompt_token_ids)
+ 
+     def _dflash_bind_uid(self, request_id: str, uid: int) -> None:
+         drafter = _block_drafter_for(self.model)
+--- a/omlx/speculative/dflash/drafter.py
++++ b/omlx/speculative/dflash/drafter.py
+@@ -303,6 +303,21 @@
+         self._kept.move_to_end(key)
+         return take
+ 
++    def keep_prompt_tail(self, request_id: str, prompt_tokens: Sequence[int]) -> None:
++        """Keep the raw prefill taps at N-1 for an exact repeat of a seeded prompt."""
++        end = len(prompt_tokens) - 1
++        seeds = self._request_seeds.get(request_id, ())
++        count = sum(int(chunk.shape[1]) for chunk in seeds)
++        needed = min(end, self.ring_slots)
++        if not needed or count < needed or self._request_starts.get(request_id) != end - count:
++            return
++        context = seeds[0] if len(seeds) == 1 else mx.concatenate(seeds, axis=1)
++        context = mx.contiguous(context[:, -needed:])
++        mx.async_eval(context)
++        self._kept["prefill:" + request_id] = _KeptContext(list(prompt_tokens[:end]), context, end)
++        while len(self._kept) > _KEPT_REQUESTS:
++            self._kept.popitem(last=False)
++
+     def prefix_context_length(self, prompt_tokens: Sequence[int], cached: int) -> int:
+         """Report how many cached prompt taps a new request could restore."""
+         match = self._kept_prefix(prompt_tokens, cached)
+@@ -312,12 +327,17 @@
+         self, prompt_tokens: Sequence[int], cached: int
+     ) -> tuple[str, _KeptContext, int] | None:
+         prefix = list(prompt_tokens[:cached])
++        best = None
+         for key in reversed(self._kept):
+             kept = self._kept[key]
+             start = kept.end - int(kept.context.shape[1])
+             if start < cached <= kept.end and kept.tokens[:cached] == prefix:
+-                return key, kept, min(self.ring_slots, cached - start)
+-        return None
++                take = min(self.ring_slots, cached - start)
++                if take == self.ring_slots or getattr(self.model, "raw_context", False) is not True:
++                    return key, kept, take
++                if best is None or take > best[2]:
++                    best = (key, kept, take)
++        return best
+ 
+     def bind_uid(self, request_id: str, uid: Any) -> None:
+         self._request_uids[request_id] = uid

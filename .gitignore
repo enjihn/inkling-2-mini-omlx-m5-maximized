@@ -133,3 +133,9 @@ tq_batch_memory.md
 .claude/
 issues.md
 clusterPlan.md
+
+# Local Inkling weights, verification records and optional MLX build.
+/models/
+/drafts/
+/results/verification.*/
+/.scoped-mlx/

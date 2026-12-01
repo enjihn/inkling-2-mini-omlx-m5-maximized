@@ -1,0 +1,20 @@
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -356,6 +356,17 @@
+             outer = (amax * w_outer) * (1.0 / 1536.0)
+             return (y * outer).astype(x.dtype)
+         quantized_rows = kernels.mxfp8_gather_input(x)
++        if (
++            os.environ.get("OMLX_INKLING2_NATIVE_MXFP8_PREFILL") == "1"
++            and sorted_indices and input_rows is None and self.mode == "mxfp8"
++            and idx.ndim == 1 and idx.size >= 2048 and x.shape == (idx.size, 1, x.shape[-1])
++            and x.dtype == mx.bfloat16 and self.weight.shape[:2] == (128, 2304)
++            and x.shape[-1] in (1152, 2304) and mx.default_device() == mx.gpu
++            and self._nax_prefill
++        ):
++            from mxfp8_prefill_kernel import native_product
++
++            return native_product(self, quantized_rows, idx)
+         return self(quantized_rows, idx, sorted_indices).astype(x.dtype)
+ 
+ 

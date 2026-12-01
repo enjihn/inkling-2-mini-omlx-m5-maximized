@@ -1,0 +1,40 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -8637,6 +8637,9 @@
+             or branch >= limit
+         ):
+             return
++        # Splitting a restored suffix at the branch changes seeded prefill results.
++        if request.cached_tokens and self._seeded_prefix_drafter(request) is not None:
++            return
+         request.junction_end = branch
+         logger.info(
+             "prefix cache: request %s leaves a stored prompt at token %d "
+@@ -9935,6 +9938,16 @@
+             miss("no_aligned_snapshots", len(snapshots))
+             return None
+
++        # A longer terminal cannot be stored through a missing prompt boundary.
++        # Preserve the captured N-1 state while the full N block is unavailable.
++        if request is not None and not system_tail and valid_counts and tail_counts:
++            prompt_end = len(request.prompt_token_ids or [])
++            if (prompt_end and prompt_end % block_size == 0
++                    and prompt_end - 1 in tail_counts and valid_counts[-1] > prompt_end
++                    and prompt_end not in snapshots and request.cached_tokens < prompt_end
++                    and self._seeded_prefix_drafter(request) is not None):
++                valid_counts = [tc for tc in valid_counts if tc < prompt_end]
++                tail_counts = [tc for tc in tail_counts if tc < prompt_end]
+         latest_aligned = valid_counts[-1] if valid_counts else 0
+         latest_tail = max(tail_counts) if tail_counts else 0
+         tail_terminal = latest_tail > latest_aligned
+@@ -11294,8 +11307,8 @@
+         return result
+
+     def _seeded_prefix_drafter(self, request: Request):
+-        params = request.sampling_params
+-        if params.seed is None or params.temperature == 0:
++        params = getattr(request, "sampling_params", None)
++        if params is None or params.seed is None or params.temperature == 0:
+             return None
+         drafter = _block_drafter_for(self.model)
+         draft_model = getattr(drafter, "model", None)

@@ -1,0 +1,72 @@
+--- a/omlx/patches/inkling2/verify_output.py
++++ b/omlx/patches/inkling2/verify_output.py
+@@ -103,7 +103,7 @@
+         const uint history_row = first + pos;
+         if (history_row < 3) {
+             raw[pos] = previous[history_row * WIDTH + column];
+-            window[history_row * WIDTH + column] = raw[pos];
++            if (!COMPACT) window[history_row * WIDTH + column] = raw[pos];
+         } else if (history_row < ROWS + 3) {
+             const uint row = history_row - 3;
+             float dot = 0.0f;
+@@ -120,7 +120,12 @@
+     for (uint row = 0; row < TILE; ++row) {
+         if (first + row < ROWS) {
+             const uint at = (first + row) * WIDTH + column;
+-            window[at + 3 * WIDTH] = raw[row + 3];
++            if (COMPACT) {
++                if (first + row >= ROWS - 3)
++                    window[(first + row - (ROWS - 3)) * WIDTH + column] = raw[row + 3];
++            } else {
++                window[at + 3 * WIDTH] = raw[row + 3];
++            }
+             output[at] = bfloat(residual[at] + float(depthwise_conv(raw + row, w, scale)));
+         }
+     }
+@@ -187,14 +192,15 @@
+     )
+ 
+ 
+-def reduce_sorted_expert_output(down, inverse, history, taps, residual, scale):
+-    """Reduce sorted routes in token order and keep their causal conv history."""
++def reduce_sorted_expert_output(down, inverse, history, taps, residual, scale, *, compact=False):
++    """Reduce sorted routes and keep either the rollback window or its three-row tail."""
+     _, rows, width = residual.shape
++    state_rows = 3 if compact else rows + 3
+     return _sorted_expert_kernel()(
+         inputs=[down, inverse, history, taps, residual, mx.array(scale, dtype=mx.float32)],
+-        template=[("ROWS", rows), ("WIDTH", width)],
++        template=[("ROWS", rows), ("WIDTH", width), ("COMPACT", compact)],
+         grid=(((width + 127) // 128) * 128, (rows + 7) // 8, 1),
+         threadgroup=(128, 1, 1),
+-        output_shapes=[residual.shape, (1, rows + 3, width)],
++        output_shapes=[residual.shape, (1, state_rows, width)],
+         output_dtypes=[mx.bfloat16, mx.float32],
+     )
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -963,8 +963,14 @@
+                 down, s3, self.mlp_conv, residual, self._conv_scale,
+             )
+             return result, s2, s3
++        compact = (
++            not independent and h.shape[0] == 1 and h.shape[1] >= 256
++            and os.environ.get("OMLX_INKLING2_COMPACT_EXPERT_PREFILL") == "1"
++        )
+         if (
+-            self._fuse_sorted_verify_output and independent and h.shape == (1, 24, 2304)
++            (compact or (
++                self._fuse_sorted_verify_output and independent and h.shape == (1, 24, 2304)
++            ))
+             and h.dtype == mx.bfloat16 and mx.default_device() == mx.gpu
+             and self.mlp.top_k == 8 and self.mlp.experts._source_precision
+             and self.mlp.experts.w13.mode == self.mlp.experts.w2.mode == "nvfp4"
+@@ -974,7 +980,7 @@
+             ids, routing_weights = self.mlp.route(flat, independent)
+             down, inverse = self.mlp.experts._source_down(flat, ids, routing_weights, sort=True)
+             result, s3 = reduce_sorted_expert_output(
+-                down, inverse, s3, self.mlp_conv, residual, self._conv_scale,
++                down, inverse, s3, self.mlp_conv, residual, self._conv_scale, compact=compact,
+             )
+             return result, s2, s3
+         m = self.mlp(mlp_input, independent)

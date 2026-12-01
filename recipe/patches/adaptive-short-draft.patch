@@ -1,0 +1,82 @@
+--- a/omlx/patches/inkling2/dspark.py
++++ b/omlx/patches/inkling2/dspark.py
+@@ -321,6 +321,12 @@
+             self._make_draft_vocabulary = vocabulary_builder(
+                 rank_path, lm_head.weight, self.markov_head, self.config.unpadded_vocab_size
+             )
++        if history_path := os.environ.get("INKLING_HISTORY_DRAFT_RANK"):
++            from history_draft_vocabulary import history_builder
++
++            self._make_history_draft = history_builder(
++                history_path, lm_head.weight, self.markov_head, self.config.unpadded_vocab_size
++            )
+         # Generation runs on another thread; nothing lazy may outlive the load.
+         lazy = [layer.self_attn._alpha for layer in self.layers]
+         lazy.append(self.markov_head._alpha)
+--- a/omlx/speculative/dflash/drafter.py
++++ b/omlx/speculative/dflash/drafter.py
+@@ -339,10 +339,15 @@
+                     best = (key, kept, take)
+         return best
+
+-    def bind_prompt_vocabulary(self, uid, prompt):
+-        build = getattr(self.model, "_make_draft_vocabulary", None)
+-        if build is not None:
+-            self._row(uid).draft_vocabulary = build(prompt)
++    def bind_prompt_vocabulary(self, uid, prompt, output=None):
++        history = getattr(self.model, "_make_history_draft", None)
++        row = self._row(uid)
++        row.draft_history = None
++        row.draft_vocabulary = None
++        if history is not None and output is not None and 4096 <= len(prompt) < 16384:
++            row.draft_history = history(prompt, output)
++        elif (build := getattr(self.model, "_make_draft_vocabulary", None)) is not None:
++            row.draft_vocabulary = build(prompt)
+
+     def bind_uid(self, request_id: str, uid: Any) -> None:
+         self._request_uids[request_id] = uid
+@@ -885,6 +890,8 @@
+         if wide:
+             draft_hidden = draft_hidden.astype(dtype)
+         vocabulary = getattr(rows[0][1], "draft_vocabulary", None) if batch == 1 else None
++        if batch == 1 and (history := getattr(rows[0][1], "draft_history", None)) is not None:
++            vocabulary = history.current()
+         logits = (model._logits(draft_hidden) if vocabulary is None
+                   else draft_hidden @ vocabulary.head.T)
+         samplers = [sampler for *_, sampler in rows]
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -6061,13 +6061,13 @@
+         ):
+             drafter.keep_prompt_tail(request.request_id, request.prompt_token_ids)
+
+-    def _dflash_bind_uid(self, request_id: str, uid: int, prompt_ids=None) -> None:
++    def _dflash_bind_uid(self, request_id: str, uid: int, prompt_ids=None, output=None) -> None:
+         drafter = _block_drafter_for(self.model)
+         if drafter is not None:
+             drafter.bind_uid(request_id, uid)
+             bind_vocabulary = getattr(drafter, "bind_prompt_vocabulary", None)
+             if bind_vocabulary is not None and prompt_ids is not None:
+-                bind_vocabulary(uid, prompt_ids)
++                bind_vocabulary(uid, prompt_ids, output)
+
+     def _clear_request_admission_bookkeeping(self, request_id: str) -> None:
+         _mtp_priming.release_request(getattr(self, "model", None), request_id)
+@@ -7831,7 +7831,7 @@
+             try:
+                 _register_uid_rows(self.model, uids, [state.sampler], [per_row_lps])
+                 _mtp_priming.bind_uid(self.model, request.request_id, uid)
+-                self._dflash_bind_uid(request.request_id, uid, request.prompt_token_ids)
++                self._dflash_bind_uid(request.request_id, uid, request.prompt_token_ids, request.output_token_ids)
+                 if hasattr(self.model, "register_rope_delta"):
+                     self.model.register_rope_delta(uid, request.rope_deltas)
+                 _mark_text_positions(self.model, request, uid)
+@@ -14375,7 +14375,7 @@
+                 _register_uid_rows(self.model, uids, [sampler], [per_row_lps])
+                 uid = uids[0]
+                 _mtp_priming.bind_uid(self.model, request.request_id, uid)
+-                self._dflash_bind_uid(request.request_id, uid, request.prompt_token_ids)
++                self._dflash_bind_uid(request.request_id, uid, request.prompt_token_ids, request.output_token_ids)
+                 self.request_id_to_uid[request.request_id] = uid
+                 self.uid_to_request_id[uid] = request.request_id
+                 now = time.monotonic()

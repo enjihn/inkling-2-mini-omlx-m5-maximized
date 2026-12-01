@@ -1,0 +1,56 @@
+--- a/omlx/prefill_progress.py
++++ b/omlx/prefill_progress.py
+@@ -19,2 +19,5 @@
+ decode_prompt_tokens = ContextVar("decode_prompt_tokens", default=0)
++
++# True only during a singleton seven-token context-copy verification call.
++seven_token_copy_verify = ContextVar("seven_token_copy_verify", default=False)
+
+--- a/omlx/patches/mlx_lm_mtp/batch_generator.py
++++ b/omlx/patches/mlx_lm_mtp/batch_generator.py
+@@ -4661,10 +4661,19 @@
+     if verify_result is None:
+-        verify_result = _call_backbone_captured(
+-            gen_batch.model,
+-            inputs[None, :],
+-            gen_batch.prompt_cache,
+-            n_confirmed=1,
+-            capture_layer_ids=_drafter_capture_ids(gen_batch.model),
+-            **({"keep_fourth": keep_fourth} if keep_fourth is not None else {}),
+-        )
++        copy_scope = None
++        if copy_cycle and k == 7 and getattr(state, "_inkling_wide_panel", False):
++            from omlx.prefill_progress import seven_token_copy_verify
++
++            copy_scope = seven_token_copy_verify.set(True)
++        try:
++            verify_result = _call_backbone_captured(
++                gen_batch.model,
++                inputs[None, :],
++                gen_batch.prompt_cache,
++                n_confirmed=1,
++                capture_layer_ids=_drafter_capture_ids(gen_batch.model),
++                **({"keep_fourth": keep_fourth} if keep_fourth is not None else {}),
++            )
++        finally:
++            if copy_scope is not None:
++                seven_token_copy_verify.reset(copy_scope)
+     logits, hidden, gdn_states = verify_result[:3]
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -35,3 +35,3 @@
+
+-from omlx.prefill_progress import decode_prompt_tokens
++from omlx.prefill_progress import decode_prompt_tokens, seven_token_copy_verify
+
+@@ -1255,2 +1255,3 @@
+         prelude = bank = None
++        submit_copy = independent and inputs.shape == (1, 8) and seven_token_copy_verify.get()
+         submit_every_four = False
+@@ -1276,3 +1277,5 @@
+             if visit + 1 < self.num_visits and (
+-                early_submit or (submit_every_four and (visit + 1) % 4 == 0)
++                early_submit
++                or (submit_every_four and (visit + 1) % 4 == 0)
++                or (submit_copy and visit in (3, 11, 23, 35))
+             ):

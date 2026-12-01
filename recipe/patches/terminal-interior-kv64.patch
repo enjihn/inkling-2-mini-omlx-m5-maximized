@@ -1,0 +1,127 @@
+--- a/omlx/prefill_progress.py
++++ b/omlx/prefill_progress.py
+@@ -26,6 +26,9 @@
+ uncached_prefill_tokens = ContextVar("uncached_prefill_tokens", default=0)
+ fresh_short_global_prefill = ContextVar("fresh_short_global_prefill", default=False)
+ cache_only_prefill = ContextVar("cache_only_prefill", default=False)
++# Private 64K DFlash2 chunks whose final-layer post state will be overwritten.
++terminal_kv_only = ContextVar("terminal_kv_only", default=False)
++
+ 
+ 
+ class PrefillProgressTracker:
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -96,7 +96,7 @@
+ from .prefill_helper.client import HelperError
+ from wide_prefill_controller import fresh_controller_prefill
+ from .prefill_helper.session import MIN_TOKENS, HelperPrefill, PrefillHelperSession
+-from .prefill_progress import cache_only_prefill, get_prefill_tracker, uncached_prefill_tokens
++from .prefill_progress import cache_only_prefill, get_prefill_tracker, terminal_kv_only, uncached_prefill_tokens
+ from .prefill_transient_tracker import PrefillTransientTracker
+ from .request import (
+     Request,
+@@ -4707,6 +4707,27 @@
+         if keep_long_pool:
+             previous_limit = mx.set_cache_limit(32 * 1024 ** 3)
+             pool_scope.callback(mx.set_cache_limit, previous_limit)
++        # Keep an entire ordinary chunk between the last skip and DFlash2's first
++        # captured row. Smaller ordinary chunks can cover the same interval.
++        private_terminal = (
++            n_tokens == 65536 and len(request.prompt_token_ids) == n_tokens and use_terminal
++            and existing_cache is None and base_size == 0 and vlm_embeds is None
++            and not request.vlm_extra_keys_for_cache and request.specprefill_indices is None
++            and self.config.max_num_seqs == 1 and self.block_aware_cache is None
++            and not boundary_enabled and system_at is None and tail_at is None
++            and not request.prefill_eviction_retries and not request.prefill_offload_pauses
++            and not self._prefill_shares_memory(request.request_id)
++        )
++        if private_terminal:
++            drafter = _block_drafter_for(self.model)
++            owner = getattr(self.model, "_omlx_prefill", self.model)
++            private_terminal = (
++                getattr(owner, "__self__", owner) is self.model
++                and getattr(drafter, "window", None) == 2048
++                and tuple(drafter.target_layer_ids) == (5, 23, 41, 48)
++                and not drafter.scope_uids and callable(getattr(drafter.model, "can_index", None))
++            )
++        repair_until = 0
+         while input_arr.shape[1] > 0:
+             _trace_chunk_start = time.perf_counter()
+             _trace_processed_before = processed_tokens
+@@ -4771,7 +4792,11 @@
+             except _PrefillEvictionNeeded:
+                 # Keep token progress aligned with the advanced KV on retry.
+                 # Cold requests must also retain their locally created cache.
+-                if processed_tokens > 0:
++                if 0 < processed_tokens < repair_until:
++                    # Admission will retry the original unmodified request after eviction.
++                    # The private cache has valid K/V but incomplete post-convolution state.
++                    logger.info("Discarding private terminal prefill on eviction: %s", request.request_id)
++                elif processed_tokens > 0:
+                     if existing_cache is None:
+                         request.prompt_cache = prompt_cache
+                     request.cached_tokens += processed_tokens
+@@ -4889,6 +4914,13 @@
+                     4096 <= n_tokens < 16384 and existing_cache is None and base_size == 0
+                     and vlm_embeds is None and not boundary_enabled
+                 )
++                skip_terminal = (
++                    private_terminal and capture_from is None and n_to_process == 2048
++                    and chunk_start % 2048 == 0 and chunk_start + 2 * 2048 <= n_tokens - 2048
++                )
++                if skip_terminal:
++                    repair_until = chunk_start + n_to_process + 2048
++                terminal_scope = terminal_kv_only.set(skip_terminal)
+                 cache_scope = cache_only_prefill.set(use_terminal and capture_from is None)
+                 try:
+                     prefill_out = prefill_model(
+@@ -4897,6 +4929,7 @@
+                         **model_kwargs,
+                     )
+                 finally:
++                    terminal_kv_only.reset(terminal_scope)
+                     cache_only_prefill.reset(cache_scope)
+                     fresh_short_global_prefill.reset(short_scope)
+                     uncached_prefill_tokens.reset(scope)
+@@ -5006,7 +5039,8 @@
+                 # A client cancel keeps this progress; the cache is only
+                 # reachable here, so extract it before the references drop.
+                 if (
+-                    request.request_id in self._abort_keep_cache_ids
++                    processed_tokens >= repair_until
++                    and request.request_id in self._abort_keep_cache_ids
+                     and self._abort_keeps_cache(request)
+                 ):
+                     request._abort_store_prepared = self._prepare_abort_prefill_store(
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -24,7 +24,7 @@
+ from typing import Any
+ 
+ import mlx.core as mx
+-from omlx.prefill_progress import cache_only_prefill
++from omlx.prefill_progress import cache_only_prefill, terminal_kv_only
+ import mlx.nn as nn
+ from omlx.prefill_progress import weighted_gate_prefill
+ from mlx_lm.models.base import BaseModelArgs
+@@ -1145,6 +1145,19 @@
+         q, k, v, rel, gate, sink, ks, vs, h_n = pre(
+             h, blocks, states[0], states[1], tau, messages, independent
+         )
++        if (
++            self.attn._terminal_prefill and length == 2048 and terminal_kv_only.get()
++            and b == 1 and not independent and bank is None and keep_fourth is None
++            and not self.sliding and not self.is_boundary and type(kv) is KVCache and conv is not None
++            and self.mlp.experts._source_precision
++        ):
++            if os.environ.get("INKLING_TRACE_TERMINAL_EXPERTS") == "1":
++                from logging import getLogger
++                getLogger(__name__).info("Terminal private K/V prefill: offset=%d rows=%d", kv.offset, length)
++            kv.update_and_fetch(k, v)
++            conv[0], conv[1] = ks[:, -3:] * 1.0, vs[:, -3:] * 1.0
++            conv[2], conv[3] = states[2], states[3]
++            return h
+         out = self.attn.attend(
+             q, k, v, rel, sink, kv, independent,
+             **({"keep_fourth": keep_fourth} if keep_fourth is not None else {}),

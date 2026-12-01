@@ -1,0 +1,12 @@
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -1016,7 +1016,8 @@
+             ))
+             and h.dtype == mx.bfloat16 and mx.default_device() == mx.gpu
+             and self.mlp.top_k == 8 and self.mlp.experts._source_precision
+-            and self.mlp.experts.w13.mode == self.mlp.experts.w2.mode == "nvfp4"
++            and self.mlp.experts.w13.mode == self.mlp.experts.w2.mode
++            and (self.mlp.experts.w13.mode == "nvfp4" or (compact and self.mlp.experts.w13.mode == "mxfp8"))
+             and self.mlp_conv.dtype == mx.bfloat16 and self.mlp_conv.shape == (2304, 4)
+         ):
+             flat = mlp_input.reshape(-1, 2304)

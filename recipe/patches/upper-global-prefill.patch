@@ -1,0 +1,46 @@
+--- a/omlx/patches/inkling2/kernels.py
++++ b/omlx/patches/inkling2/kernels.py
+@@ -919,8 +919,26 @@
+         from omlx.prefill_progress import uncached_prefill_tokens
+         ragged_global = uncached_prefill_tokens.get() == k.shape[2] + 1
++    upper_global = False
++    if (
++        not window and native_prefill_cache and 65536 < k.shape[2] <= 262144
++        and (
++            (length == 2048 and k.shape[2] % 2048 == 0)
++            or (length == 2047 and 81920 < k.shape[2] and (k.shape[2] + 1) % 2048 == 0)
++        )
++    ):
++        from omlx.prefill_progress import cache_only_prefill, uncached_prefill_tokens
++
++        upper_global = (
++            rel.dtype == sink.dtype == mx.bfloat16
++            and os.environ.get("INKLING_SEPARATE_SINK_TILE", "1") == "1"
++            and os.environ.get("INKLING_SKIP_EMPTY_TILES") != "1"
++            and not (terminal_prefill and cache_only_prefill.get())
++            and (length == 2048 or uncached_prefill_tokens.get() == k.shape[2] + 1)
++        )
+     if (
+         not window and left_padding is None and b == 1 and (length in (2047, 2048) or ragged_global or short_global)
+         and q.shape == (1, 24, length, 128) and k.shape == v.shape
+-        and k.shape[1] == 8 and k.shape[-1] == 128 and length <= k.shape[2] <= 65536
++        and k.shape[1] == 8 and k.shape[-1] == 128 and length <= k.shape[2]
++        and (k.shape[2] <= 65536 or upper_global)
+         and rel.shape == (1, length, 24, 1024) and sink.shape == (1, length, 24)
+         and q.dtype == k.dtype == v.dtype == mx.bfloat16 and scale == 128 ** -0.5
+@@ -953,6 +971,14 @@
+                     return tail_attention(q, k, v, rel, sink, split_sink=split_sink)
++            # Near the context limit, most tiles need no bias or mask.
++            # Keep the previous schedule for smaller prompts.
++            long_tiles = (
++                upper_global
++                and 81920 < k.shape[2] <= uncached_prefill_tokens.get()
++            )
+             return attend_with_reference_tail(
+-                q, k, v, rel, sink, skip_empty=os.environ.get("INKLING_SKIP_EMPTY_TILES") == "1",
++                q, k, v, rel, sink,
++                skip_empty=long_tiles or os.environ.get("INKLING_SKIP_EMPTY_TILES") == "1",
+                 split_sink=split_sink,
++                stagger_query_loads=long_tiles and length == 2048,
+             )
+     if q.dtype == mx.bfloat16 and _use_flash(length, window):

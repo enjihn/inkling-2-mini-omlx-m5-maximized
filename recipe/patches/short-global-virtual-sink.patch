@@ -1,0 +1,47 @@
+--- a/omlx/patches/inkling2/kernels.py
++++ b/omlx/patches/inkling2/kernels.py
+@@ -913,2 +913,6 @@
+     ragged_global = native_prefill_cache and 1536 <= length < 2047 and k.shape[2] - length == 31 * 2048
++    short_global = False
++    if native_prefill_cache and 512 <= length <= 2048 and k.shape[2] < 16383:
++        from omlx.prefill_progress import fresh_short_global_prefill
++        short_global = fresh_short_global_prefill.get()
+     if ragged_global:
+@@ -917,3 +921,3 @@
+     if (
+-        not window and left_padding is None and b == 1 and (length in (2047, 2048) or ragged_global)
++        not window and left_padding is None and b == 1 and (length in (2047, 2048) or ragged_global or short_global)
+         and q.shape == (1, 24, length, 128) and k.shape == v.shape
+@@ -927,2 +931,5 @@
+         profile = os.environ.get("INKLING_INLINE_GLOBAL_PREFILL")
++        if short_global and profile in ("1", "long") and rel.dtype == sink.dtype == mx.bfloat16:
++            from nax_global_prefill import attend_with_reference_tail
++            return attend_with_reference_tail(q, k, v, rel, sink, skip_empty=True, virtual_sink=True)
+         if profile == "1" or (profile == "long" and uncached_prefill_tokens.get() >= 16384):
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -884,3 +884,3 @@
+             **({"native_prefill_cache": True, "terminal_prefill": self._terminal_prefill} if not self.window and type(kv) is KVCache
+-               and 1536 <= q.shape[2] <= 2048 else {}),
++               and 512 <= q.shape[2] <= 2048 else {}),
+             shared_global_verify=self._shared_global_verify and independent,
+--- a/omlx/prefill_progress.py
++++ b/omlx/prefill_progress.py
+@@ -23,2 +23,3 @@
+ uncached_prefill_tokens = ContextVar("uncached_prefill_tokens", default=0)
++fresh_short_global_prefill = ContextVar("fresh_short_global_prefill", default=False)
+ cache_only_prefill = ContextVar("cache_only_prefill", default=False)
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4886,2 +4886,7 @@
+                 scope = uncached_prefill_tokens.set(n_tokens)
++                from omlx.prefill_progress import fresh_short_global_prefill
++                short_scope = fresh_short_global_prefill.set(
++                    4096 <= n_tokens < 16384 and existing_cache is None and base_size == 0
++                    and vlm_embeds is None and not boundary_enabled
++                )
+                 cache_scope = cache_only_prefill.set(use_terminal and capture_from is None)
+@@ -4895,2 +4900,3 @@
+                     cache_only_prefill.reset(cache_scope)
++                    fresh_short_global_prefill.reset(short_scope)
+                     uncached_prefill_tokens.reset(scope)

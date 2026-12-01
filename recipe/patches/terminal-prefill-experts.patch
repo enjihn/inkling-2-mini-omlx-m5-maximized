@@ -1,0 +1,39 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4676,2 +4676,7 @@
+         use_terminal = terminal_mode == "1" or (terminal_mode == "64k" and use_long_prefill)
++        if 16384 <= n_tokens <= 24577 and terminal_mode in ("64k", "1"):
++            use_terminal = (
++                base_size == 0 and existing_cache is None and vlm_embeds is None
++                and not boundary_enabled
++            )
+         use_pool = pool_mode == "1" or (pool_mode == "64k" and use_long_prefill)
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -26,2 +26,3 @@
+ import mlx.core as mx
++from omlx.prefill_progress import cache_only_prefill
+ import mlx.nn as nn
+@@ -1068,3 +1069,21 @@
+             return result, s2, s3
+-        m = self.mlp(mlp_input, independent)
++        if (
++            self.attn._terminal_prefill and not independent and cache_only_prefill.get()
++            and 16384 <= uncached_prefill_tokens.get() <= 24577 and mlp_input.shape == (1, 2048, 2304)
++            and mlp_input.dtype == mx.bfloat16 and mx.default_device() == mx.gpu
++            and self.mlp.experts._source_precision
++            and self.mlp.experts.w2._simd_prefill_min_tokens == 16384
++            and self.mlp.experts.w13.mode == self.mlp.experts.w2.mode == "mxfp8"
++        ):
++            # Only the last three expert rows enter the terminal convolution state.
++            # 256 rows keep the same FP32 SIMD product as the full prompt chunk.
++            if os.environ.get("INKLING_TRACE_TERMINAL_EXPERTS") == "1":
++                from logging import getLogger
++                getLogger(__name__).info("Terminal MXFP8 cache-only prefill: 2048 rows to 256")
++            flat = mlp_input.reshape(2048, 2304)
++            indices, weights = self.mlp.route(flat, independent)
++            tail = self.mlp.experts(flat[-256:], indices[-256:], weights[-256:])
++            m = mx.pad(tail[None], [(0, 0), (1792, 0), (0, 0)])
++        else:
++            m = self.mlp(mlp_input, independent)
+         m, s3 = _static_conv(m, self.mlp_conv, s3, self._conv_scale)

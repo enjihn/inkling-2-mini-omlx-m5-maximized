@@ -1,0 +1,22 @@
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -1000,7 +1000,8 @@
+             keep = self._conv_k - 1
+             for slot, window in enumerate(windows):
+                 # A small copy, so the state does not pin the chunk's window.
+-                conv[slot] = window[:, -keep:] * 1.0
++                tail = window[:, -keep:]
++                conv[slot] = tail if independent and b == 1 and length in (3, 4) else tail * 1.0
+         return h
+ 
+     def _run_compiled_ring_visit(self, h, blocks, kv, conv, bank, keep_fourth=None):
+@@ -1357,7 +1358,8 @@
+             if windows is None or kv.trim(rejected) != rejected:
+                 return False
+             for slot, window in windows.items():
+-                conv[slot] = window[:, keep : keep + width] * 1.0
++                tail = window[:, keep : keep + width]
++                conv[slot] = tail if window.shape[0] == 1 and num_drafts in (2, 3) else tail * 1.0
+             conv._omlx_verify_xp = None
+         return True
+ 

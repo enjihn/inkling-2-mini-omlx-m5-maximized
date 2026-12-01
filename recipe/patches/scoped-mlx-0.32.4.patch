@@ -1,0 +1,80 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3f23304..7c9f131 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -193,9 +193,9 @@ if(MLX_BUILD_METAL)
+     message(STATUS "Building on macOS ${MACOS_VERSION}")
+
+     # Get macOS SDK version.
+     execute_process(
+-      COMMAND xcrun -sdk macosx --show-sdk-version
++      COMMAND /usr/bin/plutil -extract Version raw "${CMAKE_OSX_SYSROOT}/SDKSettings.plist"
+       OUTPUT_VARIABLE MACOS_SDK_VERSION
+       OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+     if(MACOS_SDK_VERSION VERSION_LESS 14.0)
+       message(
+diff --git a/mlx/backend/metal/device.cpp b/mlx/backend/metal/device.cpp
+index 493e8e3..1d613bf 100644
+--- a/mlx/backend/metal/device.cpp
++++ b/mlx/backend/metal/device.cpp
+@@ -31,8 +31,11 @@ struct hash<NS::SharedPtr<T>> {
+ namespace mlx::core::metal {
+
+ namespace {
+
++// Zero keeps the device limit. Only the host thread encoding this graph sees its override.
++thread_local int scoped_command_mb = 0;
++
+ constexpr const char* default_mtllib_path = METAL_PATH;
+
+ void set_compile_options(
+     MTL::CompileOptions* mtl_options,
+@@ -533,10 +536,21 @@ void CommandEncoder::wait_event(Event event, uint64_t value) {
+   buffer_->encodeWait(event.cast<EventImpl>().mtl_event(), value);
+   wait_events_.push_back(std::move(event));
+ }
+
++extern "C" MLX_API int inkling_set_buffer_override(int mb) {
++  const int previous = scoped_command_mb;
++  if (mb >= 0) {
++    scoped_command_mb = mb;
++  }
++  return previous;
++}
++
+ bool CommandEncoder::needs_commit() const {
+   auto [max_ops, max_mb] = device_.get_max_ops_mb_per_buffer();
++  if (scoped_command_mb) {
++    max_mb = scoped_command_mb;
++  }
+   return (buffer_ops_ > max_ops) || ((buffer_sizes_ >> 20) > max_mb);
+ }
+
+ void CommandEncoder::commit(std::function<void()> completion) {
+diff --git a/mlx/backend/metal/kernels/CMakeLists.txt b/mlx/backend/metal/kernels/CMakeLists.txt
+index 355c763..520e428 100644
+--- a/mlx/backend/metal/kernels/CMakeLists.txt
++++ b/mlx/backend/metal/kernels/CMakeLists.txt
+@@ -201,18 +201,12 @@ set(METAL_LINK_FLAGS)
+ if(NOT CMAKE_OSX_DEPLOYMENT_TARGET STREQUAL "")
+   set(METAL_LINK_FLAGS "-mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}")
+ endif()
+
+-add_custom_command(
+-  OUTPUT ${MLX_METAL_PATH}/mlx.metallib
+-  COMMAND xcrun -sdk macosx metal ${METAL_LINK_FLAGS} ${KERNEL_AIR} -o
+-          ${MLX_METAL_PATH}/mlx.metallib
+-  DEPENDS ${KERNEL_AIR}
+-  COMMENT "Building mlx.metallib"
+-  VERBATIM)
+-
+-add_custom_target(mlx-metallib DEPENDS ${MLX_METAL_PATH}/mlx.metallib)
+-
++add_custom_target(mlx-metallib
++  COMMAND ${CMAKE_COMMAND} -E copy_if_different
++    "${INKLING_RELEASE_METALLIB}" "${MLX_METAL_PATH}/mlx.metallib"
++  COMMENT "Using the shipped v0.32.4 macOS 26.2 Metal library")
+ add_dependencies(mlx mlx-metallib)
+
+ # Install metallib
+ include(GNUInstallDirs)

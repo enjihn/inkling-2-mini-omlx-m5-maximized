@@ -1,0 +1,31 @@
+diff --git a/omlx/speculative/dflash/drafter.py b/omlx/speculative/dflash/drafter.py
+--- a/omlx/speculative/dflash/drafter.py
++++ b/omlx/speculative/dflash/drafter.py
+@@ -345,3 +345,5 @@
+     def bind_prompt_vocabulary(self, uid, prompt, output=None):
++        if (bind := getattr(self.model, "bind_compact_index", None)) is not None:
++            self._row(uid).compact_index = bind(prompt, output)
+         history = getattr(self.model, "_make_history_draft", None)
+         row = self._row(uid)
+@@ -860,8 +862,10 @@
+         can_index = getattr(model, "can_index", None)
++        compact_index = None
+         if (can_index is not None and not self.adaptive and self.depth == 3 and batch == 1
+                 and not getattr(rows[0][1], "use_full_draft_head", False)
+                 and can_index(draft_hidden, rows[0][-1])):
+             draft_hidden = draft_hidden[:, :3]
++            compact_index = getattr(rows[0][1], "compact_index", None)
+         if wide:
+             draft_hidden = draft_hidden.astype(dtype)
+         vocabulary = getattr(rows[0][1], "draft_vocabulary", None) if batch == 1 else None
+@@ -872,5 +876,8 @@
+             vocabulary = history.current()
+-        logits = (model._logits(draft_hidden) if vocabulary is None
+-                  else draft_hidden @ vocabulary.head.T)
++        if compact_index is not None and vocabulary is None:
++            logits = model._logits(draft_hidden, compact_index)
++        else:
++            logits = (model._logits(draft_hidden) if vocabulary is None
++                      else draft_hidden @ vocabulary.head.T)
+         samplers = [sampler for *_, sampler in rows]
+         selector = getattr(model, "candidate_selector", None)

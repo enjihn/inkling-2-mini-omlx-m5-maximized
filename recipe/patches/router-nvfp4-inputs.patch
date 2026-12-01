@@ -1,0 +1,53 @@
+--- a/omlx/patches/inkling2/shared_experts.py
++++ b/omlx/patches/inkling2/shared_experts.py
+@@ -215,9 +215,9 @@
+     )
+ 
+ 
+-def project(projection, x, inds, gamma, gcap, ucap, swiglu, *, keep_fourth=None):
++def project(projection, x, inds, gamma, gcap, ucap, swiglu, *, keep_fourth=None, prepared=None):
+     """Project the top-8 routes and optionally fuse the gate/up activation."""
+-    normal, amax = kernels.nvfp4_gather_input_fused(x)
++    normal, amax = kernels.nvfp4_gather_input_fused(x) if prepared is None else prepared
+     n, k = projection.weight.shape[1], normal.shape[-1]
+     inputs = [normal, amax, projection.weight, projection.scales,
+               projection.global_scale, inds, gamma, gcap, ucap]
+@@ -234,11 +234,11 @@
+     )[0]
+ 
+ 
+-def shared_down(bank, x, inds, gamma, *, keep_fourth=None):
++def shared_down(bank, x, inds, gamma, *, keep_fourth=None, prepared=None):
+     """Return the rounded down projections in the original routing order."""
+     source = mx.expand_dims(x, (-2, -3))
+     caps = bank._gcap, bank._ucap
+-    act = project(bank.w13, source, inds, gamma, *caps, True, keep_fourth=keep_fourth)
++    act = project(bank.w13, source, inds, gamma, *caps, True, keep_fourth=keep_fourth, prepared=prepared)
+     return project(bank.w2, act, inds, gamma, *caps, False, keep_fourth=keep_fourth)
+ 
+ 
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -954,11 +954,18 @@
+                 project_down = shared_mxfp8_down
+         if project_down is not None:
+             flat = mlp_input.reshape(-1, 2304)
+-            ids, routing_weights = self.mlp.route(flat, independent)
+-            if keep_fourth is not None:
++            if project_down is shared_down and os.environ.get("INKLING_ROUTER_NVFP4_INPUTS") == "1":
++                from router_nvfp4_inputs import combined
++
++                logits, normal, amax = combined(flat, self.mlp.router_weight)
++                ids, routing_weights = kernels.route_topk(
++                    logits, self.mlp.router_bias, self.mlp.top_k, self.mlp.route_scale
++                )
++                down = shared_down(self.mlp.experts, flat, ids, routing_weights,
++                                   keep_fourth=keep_fourth, prepared=(normal, amax))
++            else:
++                ids, routing_weights = self.mlp.route(flat, independent)
+                 down = project_down(self.mlp.experts, flat, ids, routing_weights, keep_fourth=keep_fourth)
+-            else:
+-                down = project_down(self.mlp.experts, flat, ids, routing_weights)
+             result, s3 = reduce_expert_output(
+                 down, s3, self.mlp_conv, residual, self._conv_scale,
+             )
