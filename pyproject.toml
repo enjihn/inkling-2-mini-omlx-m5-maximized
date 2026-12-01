@@ -219,10 +219,12 @@ dev = [
     "apache-tvm-ffi==0.1.11",
 ]
 
+# Project links for the M5 Maximized fork.
 [project.urls]
-Homepage = "https://github.com/jundot/omlx"
-Documentation = "https://github.com/jundot/omlx#readme"
-Repository = "https://github.com/jundot/omlx"
+Homepage = "https://github.com/enjihn/inkling-2-mini-omlx-m5-maximized"
+Documentation = "https://github.com/enjihn/inkling-2-mini-omlx-m5-maximized#readme"
+Repository = "https://github.com/enjihn/inkling-2-mini-omlx-m5-maximized"
+Upstream = "https://github.com/jundot/omlx"
 
 [project.scripts]
 omlx = "omlx.cli:main"
