@@ -1,0 +1,83 @@
+{
+  "hardware": "40-core M5 Max, 128 GB",
+  "target_revision": "ed40e7da625f594fc9c4990f5f66be24873c22d7",
+  "mtplx_version": "2.13.3",
+  "sampling": {
+    "reasoning_effort": 0.99,
+    "temperature": 1,
+    "top_p": 1,
+    "top_k": 0,
+    "seed": 20261205
+  },
+  "concurrency": 1,
+  "max_output_tokens": 8192,
+  "prefix_cache": false,
+  "power": "AC, High Power Mode. Other model service unloaded.",
+  "drafts": {
+    "M5 Maximized": "DFlash2, depth 3",
+    "MTPLX 2.13.3 Quality": "bundled native MTP"
+  },
+  "requests": [
+    {
+      "profile": "MTPLX 2.13.3 Quality",
+      "task": "coding",
+      "prompt_tokens": 262144,
+      "output_tokens": 445,
+      "prompt_sha256": "56cb01af41ec56d55a3e1704eef2dfa6d6eb5ed6b3f03c4e4f23ce475a4bf4ab",
+      "prefill_tokens_per_second": 1111.73,
+      "decode_tokens_per_second": 34.28,
+      "first_token_seconds": 237.204,
+      "correct_answer_seconds": 249.52,
+      "sampled_server_footprint_gib": 38.807,
+      "sampled_system_footprint_gib": 89.477,
+      "correct": true,
+      "finish": "stop"
+    },
+    {
+      "profile": "M5 Maximized",
+      "task": "coding",
+      "prompt_tokens": 262144,
+      "output_tokens": 418,
+      "prompt_sha256": "56cb01af41ec56d55a3e1704eef2dfa6d6eb5ed6b3f03c4e4f23ce475a4bf4ab",
+      "prefill_tokens_per_second": 1093.8,
+      "decode_tokens_per_second": 43.04,
+      "first_token_seconds": 240.049,
+      "correct_answer_seconds": 249.609,
+      "sampled_server_footprint_gib": 64.71,
+      "sampled_system_footprint_gib": 115.097,
+      "correct": true,
+      "finish": "stop"
+    },
+    {
+      "profile": "M5 Maximized",
+      "task": "retrieval",
+      "prompt_tokens": 262144,
+      "output_tokens": 288,
+      "prompt_sha256": "1bfdf1f2a6d9f66aa2acf1d15f5cbfcc2e20fdc2690f527dda05b101effb7f7c",
+      "prefill_tokens_per_second": 1131.14,
+      "decode_tokens_per_second": 41.69,
+      "first_token_seconds": 232.145,
+      "correct_answer_seconds": 238.897,
+      "sampled_server_footprint_gib": 66.629,
+      "sampled_system_footprint_gib": 117.405,
+      "correct": true,
+      "finish": "stop"
+    },
+    {
+      "profile": "MTPLX 2.13.3 Quality",
+      "task": "retrieval",
+      "prompt_tokens": 262144,
+      "output_tokens": 121,
+      "prompt_sha256": "1bfdf1f2a6d9f66aa2acf1d15f5cbfcc2e20fdc2690f527dda05b101effb7f7c",
+      "prefill_tokens_per_second": 1092.09,
+      "decode_tokens_per_second": 29.82,
+      "first_token_seconds": 241.439,
+      "correct_answer_seconds": 244.84,
+      "sampled_server_footprint_gib": 38.256,
+      "sampled_system_footprint_gib": 88.813,
+      "correct": true,
+      "finish": "stop"
+    }
+  ],
+  "limits": "One completed request per engine per synthetic task. Both prompts contain repeated filler."
+}

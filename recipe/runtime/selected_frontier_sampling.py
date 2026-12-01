@@ -41,5 +41,5 @@ def verify_tokens(sampler, combined_lp, drafts, draft_accept_lps):
     selected = mx.where(frontier < k, correction, filtered[k : k + 1])
     token = mx.random.categorical(selected).reshape(1).astype(mx.int32)
     # The existing packet reads exactly one sample at the realized frontier.
-    # Keep its layout for the lab hook and the prefix-distribution auditor.
+    # The verifier reads the corrected or bonus token at the selected frontier.
     return mx.concatenate([frontier.astype(mx.int32), ids, mx.broadcast_to(token, (k + 1,))])

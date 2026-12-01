@@ -1,0 +1,57 @@
+# Setup and operating limits
+
+Use an Apple silicon Mac with macOS 26.2 or later, Git, native arm64 Python 3.13, and full Xcode. The measured system had a 40-core M5 Max and 128 GB of unified memory. Rates and memory use on other configurations require measurement. [Release commands](../../README.md#quick-start)
+
+## Check the toolchain
+
+```sh
+python3.13 -c 'import platform; print(platform.machine())'
+xcrun -sdk macosx metal --version
+```
+
+Python must report `arm64`. If only the Command Line Tools are selected, use full Xcode in this shell. Adjust the application path to match the installation.
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+xcrun -sdk macosx metal --version
+```
+
+If Xcode reports a missing Metal toolchain, run `xcodebuild -downloadComponent MetalToolchain` and repeat the compiler check.
+
+## Install the weights and select a mode
+
+Run the installer from the tagged checkout. Allow 20.19 GB for the target snapshot and 0.99 GB for DFlash2, plus space for the build and Python environment. The target snapshot includes DSpark. The installer checks the snapshot against the published file manifest. [Target manifest](../../results/hub-manifest.json)
+
+| Mode | Install | Start |
+| --- | --- | --- |
+| DFlash2 | `./recipe/install` | `./recipe/serve` |
+| Bundled DSpark | `./recipe/install --dspark` | `./recipe/serve --dspark` |
+| Direct target | `./recipe/install --dspark` | `./recipe/serve --no-mtp` |
+
+A full installation supports all three modes. For an existing copy of the pinned DFlash2 draft, pass `--dflash2-draft DIR` to the launcher. It checks the draft hashes. Stop the current server with Ctrl+C before changing modes on the same port.
+
+## Connect a client
+
+Set the client’s base URL to `http://127.0.0.1:18082/v1` and its model ID to `inkling-mini-native`. To use another loopback port, start the server with `./recipe/serve --port 18083` and update the client URL. This command lists the models on the default port.
+
+```sh
+curl -fsS http://127.0.0.1:18082/v1/models
+```
+
+The model list confirms the server is reachable. Use the arithmetic request to check a complete response. With the default draft, the server logs `Loaded Inkling Mini DFlash2 with fixed depth three`. [Example request](../../README.md#quick-start)
+
+| Setting | Behavior |
+| --- | --- |
+| Requests | The profile serves one request at a time. |
+| Reasoning | Send numeric `reasoning_effort: 0.99` for Max. The example uses temperature 1.0, top-p 1.0, and top-k 0. |
+| Input | The server limit is 262,656 input tokens including the chat template. This allows a 262,144-token prompt with 512 tokens of template allowance. |
+| Output | The default limit is 8,192 generated tokens including reasoning. Set `max_tokens` per request. |
+| Streaming | Set `stream` to `true` to receive output as it becomes available. |
+| Prefix cache | Off by default. Use `--prefix-cache` for disk storage or `--ram-prefix-cache` for a 4 GiB memory cache. Both apply to the current launcher session. |
+| Tool calls | The server handles `tool_choice="required"` as `"auto"`. A request can finish without a tool call. |
+
+The default profile includes fused controller inputs. Use `--no-fused-controller-inputs` for a comparison with that optimization disabled. Use `./recipe/serve --help` for the rest of the options. [Kernel behavior](implementation.md)
+
+## Memory at long context
+
+The two 256K fixtures used 64.71 and 66.63 GiB of sampled peak server memory. Peak system footprint reached 115.10 and 117.41 GiB on a 128 GB machine. Other processes, input length, draft mode, and prompt cache settings affect available headroom. The figures describe complete requests at one concurrency level. [Per-request measurements](benchmarks.md)

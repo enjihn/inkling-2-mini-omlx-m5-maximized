@@ -15,7 +15,7 @@ def _load_library():
         name = dyld._dyld_get_image_name(i)
         if name and name.endswith(b"/libmlx.dylib"):
             paths.add(Path(os.fsdecode(name)).resolve())
-    expected = Path(__file__).resolve().parents[1] / ".scoped-mlx/lib/libmlx.dylib"
+    expected = Path(__file__).resolve().parents[2] / ".scoped-mlx/lib/libmlx.dylib"
     if paths != {expected}:
         raise RuntimeError(f"Expected {expected} in this process. Loaded MLX libraries: {paths}")
     return expected, ctypes.CDLL(str(expected), mode=os.RTLD_NOLOAD)

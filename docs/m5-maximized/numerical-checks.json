@@ -1,0 +1,41 @@
+{
+  "attention_replay": {
+    "global_visits": 32,
+    "compared_values": 201326592,
+    "changed": 0,
+    "key_lengths": [
+      83968,
+      131072,
+      196608,
+      262144
+    ]
+  },
+  "state_replay": {
+    "prompt_tokens": 262144,
+    "prompt_sha256": "c1efeb48016242e5637763768dfe25b1a9fa48cce294ef8e1f09af6f5456c572",
+    "source_weights": "official",
+    "visits": 48,
+    "equal": true,
+    "values": {
+      "prefill_state": 4382351360,
+      "hidden": 2304,
+      "draft_taps": 9216,
+      "prefill_logits": 201024,
+      "next_logits": 201024,
+      "next_taps": 11520,
+      "next_state": 4386545664
+    }
+  },
+  "combined_profile_checks": {
+    "native_retrieval_matching_token_ids": 288,
+    "controller_values_matching": 1811939328,
+    "controller_sample_offsets": [
+      0,
+      81920,
+      131072,
+      258048
+    ],
+    "global_attention_values_matching": 251633664,
+    "global_attention_visits": 40
+  }
+}

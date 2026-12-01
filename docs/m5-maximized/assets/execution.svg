@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="178" viewBox="0 0 920 178" role="img" aria-labelledby="title description">
+  <title id="title">Request execution</title>
+  <desc id="description">A local chat request enters Metal prefill. DFlash2 proposes up to three tokens. The official target verifies them, commits tokens and repeats until the reply is complete.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 8 4 0 8Z" fill="#78bbaa"/></marker>
+  </defs>
+  <rect width="920" height="178" rx="18" fill="#102c32"/>
+  <g fill="#193d44" stroke="#477078">
+    <rect x="26" y="29" width="175" height="84" rx="10"/>
+    <rect x="249" y="29" width="168" height="84" rx="10"/>
+    <rect x="465" y="29" width="173" height="84" rx="10"/>
+    <rect x="686" y="29" width="208" height="84" rx="10" fill="#205044" stroke="#73be9f"/>
+  </g>
+  <g stroke="#78bbaa" fill="none" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M208 71h33"/><path d="M424 71h33"/><path d="M645 71h33"/>
+    <path d="M790 115v22h-235v-17"/>
+  </g>
+  <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">
+    <g font-size="22" font-weight="650" fill="#f4fbf8">
+      <text x="43" y="66">Local API</text><text x="266" y="66">Metal prefill</text>
+      <text x="482" y="66">DFlash2</text><text x="703" y="66">Official target</text>
+    </g>
+    <g font-size="15" fill="#c6dbd9">
+      <text x="43" y="92">One request</text><text x="266" y="92">Build the KV cache</text>
+      <text x="482" y="92">Propose ≤3 tokens</text><text x="703" y="92">Verify and commit</text>
+      <text x="672" y="161" text-anchor="middle">Repeat from the committed prefix</text>
+    </g>
+  </g>
+</svg>
