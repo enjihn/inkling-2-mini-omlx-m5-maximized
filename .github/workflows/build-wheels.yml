@@ -1,3 +1,4 @@
+# M5 Maximized publishes a source release from this fork.
 name: Build wheels
 
 # Builds pip wheels WITH the native custom kernels precompiled, so pip users
@@ -19,6 +20,7 @@ concurrency:
 
 jobs:
   build-wheels:
+    if: github.repository == 'jundot/omlx'
     runs-on: macos-26
     env:
       # Compile the separate NAX library with SDK 26.5; ordinary kernels
@@ -109,7 +111,7 @@ jobs:
           if-no-files-found: error
 
   attach-to-release:
-    if: github.event_name == 'release'
+    if: github.repository == 'jundot/omlx' && github.event_name == 'release'
     needs: build-wheels
     runs-on: ubuntu-latest
     permissions:

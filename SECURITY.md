@@ -1,14 +1,16 @@
 # Security Policy
 
+This policy adapts the oMLX security policy for the M5 Maximized fork.
+
 ## Reporting a vulnerability
 
-Please report vulnerabilities through [GitHub private vulnerability reporting](https://github.com/jundot/omlx/security/advisories/new), rather than public issues or pull requests.
+Please report vulnerabilities through [GitHub private vulnerability reporting](https://github.com/enjihn/inkling-2-mini-omlx-m5-maximized/security/advisories/new), rather than public issues or pull requests.
 
 Include the affected version or commit, relevant configuration, a reproducible example, and the demonstrated impact. Clearly state the access an attacker needs and any required operator actions. Scanner output alone is not sufficient.
 
 ## Supported versions
 
-Security fixes target the latest release and `main`. Older releases may require an upgrade.
+Security fixes target the latest fork release and `m5-maximized`. Older releases may require an upgrade.
 
 ## Scope and trust assumptions
 

@@ -1,11 +1,6 @@
-blank_issues_enabled: false
+# Adapted for the M5 Maximized fork.
+blank_issues_enabled: true
 contact_links:
-  - name: Question
-    url: https://github.com/jundot/omlx/discussions/categories/q-a
-    about: Ask setup and usage questions in Discussions.
-  - name: Feature request
-    url: https://github.com/jundot/omlx/discussions/categories/ideas
-    about: Suggest new features or model support in Discussions.
-  - name: Security vulnerability
-    url: https://github.com/jundot/omlx/security/advisories/new
-    about: Report vulnerabilities privately. See SECURITY.md.
+  - name: Security report
+    url: https://github.com/enjihn/inkling-2-mini-omlx-m5-maximized/security/advisories/new
+    about: Report a vulnerability privately to the fork maintainer.
