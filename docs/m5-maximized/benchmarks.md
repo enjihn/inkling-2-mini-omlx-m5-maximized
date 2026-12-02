@@ -338,7 +338,7 @@ A separate cold coding request alternated the two schedules across the 32 affect
 
 ## Cold prefill at 96K and 128K
 
-The December 2.2 recipe extended the earlier Metal attention schedule to fresh prompts of up to 131,584 tokens. It changes the same 32 full chunks as the 64K and 80K tests. The 256K prompt keeps its existing schedule. Each measurement used a fresh server, a short unrelated warmup, the official target weights, DFlash2 depth three, effort 0.99, temperature 1.0, seed 20261205 and zero cached prompt tokens.
+The December 2.2 recipe extended the earlier Metal attention schedule to fresh prompts of up to 131,584 tokens. It changes the same 32 full chunks as the 64K and 80K tests. The 256K prompt used the previous schedule in that comparison. Each measurement used a fresh server, a short unrelated warmup, the official target weights, DFlash2 depth three, effort 0.99, temperature 1.0, seed 20261205 and zero cached prompt tokens.
 
 | Task and prompt size | First build in pair | Previous prefill (tok/s) | New prefill (tok/s) | First token arrived sooner by |
 | --- | --- | ---: | ---: | ---: |
@@ -366,7 +366,7 @@ The warmed global-attention call at 192 rows fell from 87.92 to 22.12 ms on synt
 
 ## Cold prefill at 160K
 
-The previous recipe extended this schedule through 163,840 input tokens. The new boundary was measured at exactly 163,840 tokens on one retrieval task. The intervening prompt lengths were not measured in this comparison. The 256K prompt keeps its previous schedule.
+The previous recipe extended this schedule through 163,840 input tokens. The new boundary was measured at exactly 163,840 tokens on one retrieval task. The intervening prompt lengths were not measured in this comparison. The 256K prompt used the previous schedule in that comparison.
 
 Each build ran the task twice, in opposite orders. Each request used a fresh server, a short unrelated warmup, the official target weights, DFlash2 at fixed depth three, effort 0.99, temperature 1.0, top-p 1.0, top-k 0, seed 20261205, and no cached prompt tokens.
 
@@ -383,7 +383,7 @@ A separate check of the packaged default reached 1,506.42 prefill tok/s and repr
 
 ## Cold prefill at 192K
 
-The default extends this schedule through 196,608 input tokens. This comparison measured the new endpoint at exactly 196,608 tokens on one structured-output task. It did not measure each intervening prompt length. The 256K prompt keeps its previous schedule.
+The previous recipe extended this schedule through 196,608 input tokens. This comparison measured the new endpoint at exactly 196,608 tokens on one structured-output task. It did not measure each intervening prompt length. The 256K prompt used the previous schedule in that comparison.
 
 Each build ran the task twice, in opposite orders. Each request used a fresh server, a short unrelated warmup, the official target weights, DFlash2 at fixed depth three, effort 0.99, temperature 1.0, top-p 1.0, top-k 0, seed 20261205, and no cached prompt tokens.
 
@@ -395,3 +395,37 @@ Each build ran the task twice, in opposite orders. Each request used a fresh ser
 Across both pairs, prefill rose from **1,459.27 to 1,473.77 tok/s**, a **0.99%** increase. These rates divide the combined input tokens by the combined prefill time. All four requests passed, stopped normally, and produced the same 240 token IDs.
 
 The affected 32 chunks improved in both pairs. Complete-response savings varied from 2.36 to 0.09 seconds. This result covers one task and does not establish the same gain for every prompt. [Individual runs and hashes](prefill-192k.json)
+
+## Cold prefill at 224K
+
+The standard DFlash2 profile extends the earlier schedule through 262,144 rendered input tokens. For fresh prompts from 196,609 through 262,144 tokens, it also uses a virtual sink on the first six full chunks. This comparison measured exactly 229,409 tokens on one retrieval task. It does not establish the same result for other intermediate prompt lengths.
+
+Each build ran the task twice, in opposite orders. Each request used a fresh server, a short unrelated warmup, the official target weights, DFlash2 at fixed depth three, effort 0.99, temperature 1.0, top-p 1.0, top-k 0, seed 20261205, and no cached prompt tokens.
+
+| First build in pair | Previous prefill (tok/s) | New prefill (tok/s) | First token saved (s) | Complete response saved (s) | Affected chunk time saved (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous | 1,329.92 | 1,366.20 | 4.57 | 4.18 | -0.37 |
+| New | 1,345.57 | 1,343.04 | -0.32 | -0.14 | 2.21 |
+
+Across both pairs, pooled prefill rose from **1,337.70 to 1,354.52 tok/s**, a **1.26%** increase. The rate divides combined input tokens by combined prefill time. All four requests passed, stopped normally, and produced the same 221 token IDs.
+
+The complete response was 4.18 seconds faster in the first pair and 0.14 seconds slower in the reverse pair. The 38 affected chunks also changed in opposite directions. This is one task and one seed; the result does not establish a consistent gain. [Individual runs and hashes](prefill-224k.json)
+
+## Cold prefill at exactly 256K
+
+On one 262,144-token coding prompt, the trial applied two changes. It uses a virtual sink for the first six full chunks. It also starts the existing skip and stagger schedule earlier for the 32 full chunks ending at 18,432 through 81,920 keys. Both keep the official target weights.
+
+Each build ran the prompt twice, in opposite orders. Each request used a fresh server, an unrelated warmup, DFlash2 at fixed depth three, effort 0.99, temperature 1.0, seed 20261205, and no cached prompt tokens.
+
+| First build | Previous prefill (tok/s) | Trial prefill (tok/s) | First token saved (s) | Complete response saved (s) | 32 affected chunks saved (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous | 1286.37 | 1299.65 | 2.08 | 2.08 | 2.59 |
+| Trial | 1293.76 | 1317.61 | 3.68 | 3.56 | 2.77 |
+
+Across both pairs, pooled prefill rose from **1,290.05 to 1,308.59 tok/s**, a **1.44%** increase. The rate divides total input tokens by total prefill time. All four requests passed, stopped normally, and matched the same 418 output token IDs.
+
+The first six chunks saved 0.03 seconds in the first pair and took 0.35 seconds longer in the reverse pair. The two changes were measured together, so the full gain cannot be assigned to either change alone. An earlier test of the 32-chunk schedule by itself reached 1,149.43 tok/s versus 1,154.57 tok/s for the previous schedule across two separate pairs. That earlier test did not establish a complete-prefill gain.
+
+A source-based dispatch census counts 42 eligible global-attention calls in the first six chunks. It estimates 1,233,125,376 bytes, or 1.15 GiB, of logical K/V concatenation payload avoided across those calls. This is not measured memory traffic or a reduction in peak RAM. In synthetic BF16 operator tests at the six key lengths, all 37,748,736 output values matched bit for bit. The projected 39.2 ms saving is an operator estimate, not a complete-request measurement.
+
+This comparison covers one coding task and one seed. It does not establish the same gain for every prompt or a decode-speed improvement. [Individual timings and checks](prefill-256k-combined.json)

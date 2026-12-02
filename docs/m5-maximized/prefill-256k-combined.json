@@ -1,0 +1,317 @@
+{
+  "baseline_revision": "7598524f4b111daadedceb981dbeeae7506150a2",
+  "workload": {
+    "kind": "coding",
+    "prompt_tokens": 262144,
+    "cached_tokens": 0,
+    "official_native_target": true,
+    "draft": "DFlash2 fixed depth 3",
+    "reasoning_effort": 0.99,
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "top_k": 0,
+    "seed": 20261205,
+    "max_tokens": 8192,
+    "hardware": "40-core M5 Max, 128 GB",
+    "server": "fresh per request, short unrelated warmup"
+  },
+  "change": "For this exact rendered prompt length, use virtual-sink global attention on the first six full chunks and use the earlier skip/stagger schedule for the 32 full chunks ending at 18432 through 81920 keys.",
+  "all_four_correct_and_stopped": true,
+  "all_four_match_418_reference_ids": true,
+  "runs": [
+    {
+      "arm": "control",
+      "prompt_sha256": "56cb01af41ec56d55a3e1704eef2dfa6d6eb5ed6b3f03c4e4f23ce475a4bf4ab",
+      "output_sha256": "0f01b6ae4b466aaed13f8c327965f3bd5991abb5916516338d3b5d5bc344b62b",
+      "output_tokens": 418,
+      "prefill_tok_s": 1286.37,
+      "prefill_seconds": 203.79,
+      "ttft_seconds": 204.15786245797062,
+      "completion_seconds": 212.4828032500227,
+      "process_high_water_bytes": 61014622648,
+      "groups": {
+        "first_six": {
+          "chunks": 6,
+          "model_s": 4.277147,
+          "total_s": 4.622718
+        },
+        "two_unmodified": {
+          "chunks": 2,
+          "model_s": 1.5485880000000003,
+          "total_s": 1.593255
+        },
+        "older_32": {
+          "chunks": 32,
+          "model_s": 35.496646999999996,
+          "total_s": 36.219151
+        },
+        "rest": {
+          "chunks": 88,
+          "model_s": 158.563776,
+          "total_s": 160.78558799999996
+        }
+      }
+    },
+    {
+      "arm": "combined-first",
+      "prompt_sha256": "56cb01af41ec56d55a3e1704eef2dfa6d6eb5ed6b3f03c4e4f23ce475a4bf4ab",
+      "output_sha256": "0f01b6ae4b466aaed13f8c327965f3bd5991abb5916516338d3b5d5bc344b62b",
+      "output_tokens": 418,
+      "prefill_tok_s": 1299.65,
+      "prefill_seconds": 201.7,
+      "ttft_seconds": 202.07911162497476,
+      "completion_seconds": 210.4028374159825,
+      "process_high_water_bytes": 60960833832,
+      "groups": {
+        "first_six": {
+          "chunks": 6,
+          "model_s": 4.242898,
+          "total_s": 4.592814000000001
+        },
+        "two_unmodified": {
+          "chunks": 2,
+          "model_s": 1.650223,
+          "total_s": 1.69246
+        },
+        "older_32": {
+          "chunks": 32,
+          "model_s": 32.93781899999999,
+          "total_s": 33.62907500000001
+        },
+        "rest": {
+          "chunks": 88,
+          "model_s": 159.02744000000007,
+          "total_s": 161.24021599999998
+        }
+      }
+    },
+    {
+      "arm": "combined-reverse",
+      "prompt_sha256": "56cb01af41ec56d55a3e1704eef2dfa6d6eb5ed6b3f03c4e4f23ce475a4bf4ab",
+      "output_sha256": "0f01b6ae4b466aaed13f8c327965f3bd5991abb5916516338d3b5d5bc344b62b",
+      "output_tokens": 418,
+      "prefill_tok_s": 1317.61,
+      "prefill_seconds": 198.95,
+      "ttft_seconds": 199.32414158299798,
+      "completion_seconds": 207.79077849996975,
+      "process_high_water_bytes": 60997648752,
+      "groups": {
+        "first_six": {
+          "chunks": 6,
+          "model_s": 4.811565000000001,
+          "total_s": 5.160938
+        },
+        "two_unmodified": {
+          "chunks": 2,
+          "model_s": 1.681106,
+          "total_s": 1.721564
+        },
+        "older_32": {
+          "chunks": 32,
+          "model_s": 32.419445,
+          "total_s": 33.086707
+        },
+        "rest": {
+          "chunks": 88,
+          "model_s": 156.35634899999997,
+          "total_s": 158.4307559999999
+        }
+      }
+    },
+    {
+      "arm": "control-reverse",
+      "prompt_sha256": "56cb01af41ec56d55a3e1704eef2dfa6d6eb5ed6b3f03c4e4f23ce475a4bf4ab",
+      "output_sha256": "0f01b6ae4b466aaed13f8c327965f3bd5991abb5916516338d3b5d5bc344b62b",
+      "output_tokens": 418,
+      "prefill_tok_s": 1293.76,
+      "prefill_seconds": 202.62,
+      "ttft_seconds": 203.00481429195497,
+      "completion_seconds": 211.34762562497053,
+      "process_high_water_bytes": 61208248664,
+      "groups": {
+        "first_six": {
+          "chunks": 6,
+          "model_s": 4.475292,
+          "total_s": 4.812774
+        },
+        "two_unmodified": {
+          "chunks": 2,
+          "model_s": 1.794533,
+          "total_s": 1.840489
+        },
+        "older_32": {
+          "chunks": 32,
+          "model_s": 35.17907000000001,
+          "total_s": 35.861436000000005
+        },
+        "rest": {
+          "chunks": 88,
+          "model_s": 157.58685100000002,
+          "total_s": 159.559136
+        }
+      }
+    }
+  ],
+  "pooled_prefill_tok_s": {
+    "control": 1290.046996875077,
+    "combined": 1308.5935355048048
+  },
+  "pooled_gain_percent": 1.437663796330968,
+  "pairs": [
+    {
+      "order": "control_first",
+      "ttft_saved_s": 2.0787508329958655,
+      "complete_saved_s": 2.0799658340401947,
+      "first_six_model_saved_s": 0.034248999999999974,
+      "first_six_total_saved_s": 0.029903999999999265,
+      "early_32_model_saved_s": 2.5588280000000054,
+      "early_32_total_saved_s": 2.590075999999989
+    },
+    {
+      "order": "candidate_first",
+      "ttft_saved_s": 3.6806727089569904,
+      "complete_saved_s": 3.556847125000786,
+      "first_six_model_saved_s": -0.33627300000000115,
+      "first_six_total_saved_s": -0.3481639999999997,
+      "early_32_model_saved_s": 2.759625000000007,
+      "early_32_total_saved_s": 2.7747290000000078
+    }
+  ],
+  "first_six_operator": {
+    "input": "synthetic BF16, 2048 query rows, active relative bias and sink",
+    "outputs_compared": 37748736,
+    "bf16_differences": 0,
+    "per_shape": [
+      {
+        "keys": 2048,
+        "capacity": 2048,
+        "values": 6291456,
+        "bf16_differences": 0,
+        "release_median_ms": 1.608188,
+        "trial_median_ms": 1.201771,
+        "paired_median_saving_ms": 0.39597949999999993,
+        "candidate_wins": 8
+      },
+      {
+        "keys": 4096,
+        "capacity": 262144,
+        "values": 6291456,
+        "bf16_differences": 0,
+        "release_median_ms": 2.8738335,
+        "trial_median_ms": 2.3103545,
+        "paired_median_saving_ms": 0.57525,
+        "candidate_wins": 7
+      },
+      {
+        "keys": 6144,
+        "capacity": 262144,
+        "values": 6291456,
+        "bf16_differences": 0,
+        "release_median_ms": 4.135562,
+        "trial_median_ms": 3.3511665,
+        "paired_median_saving_ms": 0.7809164999999998,
+        "candidate_wins": 7
+      },
+      {
+        "keys": 8192,
+        "capacity": 262144,
+        "values": 6291456,
+        "bf16_differences": 0,
+        "release_median_ms": 5.408770499999999,
+        "trial_median_ms": 4.3830415,
+        "paired_median_saving_ms": 0.9877505000000002,
+        "candidate_wins": 8
+      },
+      {
+        "keys": 10240,
+        "capacity": 262144,
+        "values": 6291456,
+        "bf16_differences": 0,
+        "release_median_ms": 6.743417,
+        "trial_median_ms": 5.432792,
+        "paired_median_saving_ms": 1.3358534999999998,
+        "candidate_wins": 8
+      },
+      {
+        "keys": 12288,
+        "capacity": 262144,
+        "values": 6291456,
+        "bf16_differences": 0,
+        "release_median_ms": 8.003771,
+        "trial_median_ms": 6.478979,
+        "paired_median_saving_ms": 1.5271459999999997,
+        "candidate_wins": 8
+      }
+    ],
+    "projected_seven_visits_ms": 39.220271999999994,
+    "timing_scope": "Synthetic isolated calls including input preparation. Projection is not a measured end-to-end result."
+  },
+  "copy_accounting": {
+    "logical_kv_concatenation_payload_bytes": 1233125376,
+    "logical_gib": 1.1484375,
+    "global_attention_calls": 42,
+    "method": "compiled packaged selectors, actual release shapes and source terminal pruning; no GPU instrumentation",
+    "interpretation": "This is logical concatenation payload across calls, not measured DRAM traffic, peak RAM reduction, or unique allocated memory."
+  },
+  "earlier_early32_only": {
+    "runs": [
+      {
+        "order": [
+          "candidate",
+          "release"
+        ],
+        "arms": {
+          "candidate": {
+            "prefill_tok_s": 1127.51,
+            "prefill_seconds": 232.5,
+            "ttft_seconds": 232.92175791598856,
+            "completion_seconds": 242.25898333301302,
+            "matches_reference_tokens": true
+          },
+          "release": {
+            "prefill_tok_s": 1165.9,
+            "prefill_seconds": 224.84,
+            "ttft_seconds": 225.24074695794843,
+            "completion_seconds": 234.34412579098716,
+            "matches_reference_tokens": true
+          }
+        }
+      },
+      {
+        "order": [
+          "release",
+          "candidate"
+        ],
+        "arms": {
+          "release": {
+            "prefill_tok_s": 1143.46,
+            "prefill_seconds": 229.26,
+            "ttft_seconds": 229.63485475000925,
+            "completion_seconds": 238.79804587503895,
+            "matches_reference_tokens": true
+          },
+          "candidate": {
+            "prefill_tok_s": 1172.2,
+            "prefill_seconds": 223.63,
+            "ttft_seconds": 224.01535787503235,
+            "completion_seconds": 232.89865266601555,
+            "matches_reference_tokens": true
+          }
+        }
+      }
+    ],
+    "pooled_prefill_tok_s": {
+      "release": 1154.5650737722967,
+      "candidate": 1149.4266985289282
+    },
+    "pooled_gain_percent": -0.44504856071732046,
+    "interpretation": "The earlier 32-chunk-only test had a lower pooled complete-prefill rate across two separate pairs; it did not establish an end-to-end win."
+  },
+  "limitations": [
+    "One coding prompt and one seed, two runs per setting.",
+    "The combined A/B changes two regions together; the comparison cannot isolate causation.",
+    "First-six timing differs by order and did not account for the full measured gain.",
+    "High-water process footprint is a process measurement, not the amount of logical copies avoided.",
+    "These are prefill and completion timings, not a decode-speed claim."
+  ]
+}

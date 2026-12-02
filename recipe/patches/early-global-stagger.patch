@@ -17,7 +17,7 @@
 -                from omlx.prefill_progress import final_global_capture, fresh_short_global_prefill
 +                from omlx.prefill_progress import final_global_capture, fresh_short_global_prefill, fresh_mid_global_prefill
 +                mid_scope = fresh_mid_global_prefill.set(
-+                    65536 <= n_tokens <= 196608 and len(request.prompt_token_ids) == n_tokens
++                    65536 <= n_tokens <= 262144 and len(request.prompt_token_ids) == n_tokens
 +                    and existing_cache is None and base_size == 0 and not request.cached_tokens
 +                    and vlm_embeds is None and not request.vlm_extra_keys_for_cache
 +                    and request.specprefill_indices is None and self.config.max_num_seqs == 1
@@ -40,7 +40,21 @@
                      fresh_controller_prefill.reset(controller_scope)
 --- a/omlx/patches/inkling2/kernels.py
 +++ b/omlx/patches/inkling2/kernels.py
-@@ -1000,11 +1000,18 @@
+@@ -930,6 +930,13 @@
+     if native_prefill_cache and 512 <= length <= 2048 and k.shape[2] < 16383:
+         from omlx.prefill_progress import fresh_short_global_prefill
+         short_global = fresh_short_global_prefill.get()
++        if not short_global and length == 2048 and k.shape[2] in (2048, 4096, 6144, 8192, 10240, 12288):
++            from omlx.prefill_progress import fresh_mid_global_prefill, uncached_prefill_tokens
++            short_global = (
++                fresh_mid_global_prefill.get() and 196608 < uncached_prefill_tokens.get() <= 262144
++                and os.environ.get("INKLING_SEPARATE_SINK_TILE", "1") == "1"
++                and os.environ.get("INKLING_SKIP_EMPTY_TILES") != "1"
++            )
+     if ragged_global:
+         from omlx.prefill_progress import uncached_prefill_tokens
+         ragged_global = uncached_prefill_tokens.get() == k.shape[2] + 1
+@@ -1000,11 +1007,18 @@
                  upper_global
                  and (capture_global or 81920 < k.shape[2] <= uncached_prefill_tokens.get())
              )
