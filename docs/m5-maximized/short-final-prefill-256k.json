@@ -1,0 +1,278 @@
+{
+  "public_control": "32edeacfa318585ec6b5c0a1585d7ac5c84431d7",
+  "hardware": "Apple M5 Max, 40 GPU cores, 128 GB",
+  "scope": "Fresh default single-request DFlash2 text prefill. The additional range has 262316 through 262400 rendered prompt tokens. It uses native BF16 global attention on the final 171 through 255 rows.",
+  "requests": "One cold retrieval request per build after an unrelated short warmup. Official target weights, DFlash2 depth 3, effort 0.99, temperature 1.0, seed 20261205. Exact output tokens compared.",
+  "runs": [
+    {
+      "arm": "release",
+      "n": 262337,
+      "order": 1,
+      "task": "retrieval",
+      "prompt_sha256": "c9b5debf71d7c6a8645e9b4005f926b262e61786230664efd111bb05f39403e4",
+      "cached": 0,
+      "finish": "stop",
+      "passed": true,
+      "output_tokens": 207,
+      "output_sha256": "995690d4ee4fd3fef6f08080eea7e12dd773bfb38a9b730dfee5928512a84072",
+      "prefill": 1242.08,
+      "prefill_seconds": 211.21,
+      "ttft": 211.5841955000069,
+      "wall": 215.70510820799973,
+      "decode": 48.53,
+      "process_high_water_bytes": 56249434480,
+      "last": {
+        "rows": 192,
+        "start": 262144,
+        "end": 262336,
+        "model_ms": 1346.888,
+        "total_ms": 1358.079,
+        "kept": false,
+        "idle_mib": 5257.0
+      },
+      "penultimate": {
+        "rows": 2048,
+        "start": 260096,
+        "end": 262144,
+        "model_ms": 3116.412,
+        "total_ms": 3164.309,
+        "kept": false,
+        "idle_mib": 24206.9
+      }
+    },
+    {
+      "arm": "trial",
+      "n": 262337,
+      "order": 2,
+      "task": "retrieval",
+      "prompt_sha256": "c9b5debf71d7c6a8645e9b4005f926b262e61786230664efd111bb05f39403e4",
+      "cached": 0,
+      "finish": "stop",
+      "passed": true,
+      "output_tokens": 207,
+      "output_sha256": "995690d4ee4fd3fef6f08080eea7e12dd773bfb38a9b730dfee5928512a84072",
+      "prefill": 1285.25,
+      "prefill_seconds": 204.11,
+      "ttft": 204.49385312502272,
+      "wall": 208.45632062503137,
+      "decode": 50.36,
+      "process_high_water_bytes": 56301158816,
+      "last": {
+        "rows": 192,
+        "start": 262144,
+        "end": 262336,
+        "model_ms": 972.783,
+        "total_ms": 993.774,
+        "kept": false,
+        "idle_mib": 5047.4
+      },
+      "penultimate": {
+        "rows": 2048,
+        "start": 260096,
+        "end": 262144,
+        "model_ms": 2858.568,
+        "total_ms": 2918.264,
+        "kept": false,
+        "idle_mib": 24257.7
+      }
+    }
+  ],
+  "operator": "Synthetic BF16 Q/K/V, learned-bias inputs generated for the test, and native KV stride. Each record includes six alternating warmed pairs at the final attention geometry. These rates apply to the attention call only.",
+  "operators": [
+    {
+      "rows": 171,
+      "keys": 262315,
+      "reference_tile": 85,
+      "reference_tail": 1,
+      "values": 525312,
+      "unequal_bf16": 0,
+      "paired_ms": [
+        {
+          "reference": 62.712917,
+          "candidate": 33.651708
+        },
+        {
+          "candidate": 29.142333,
+          "reference": 63.2035
+        },
+        {
+          "reference": 63.088125,
+          "candidate": 28.443
+        },
+        {
+          "candidate": 29.052708,
+          "reference": 63.179458
+        },
+        {
+          "reference": 62.648833,
+          "candidate": 28.472875
+        },
+        {
+          "candidate": 29.294333,
+          "reference": 62.83675
+        }
+      ],
+      "median_ms": {
+        "reference": 62.9624375,
+        "candidate": 29.0975205
+      },
+      "median_paired_saving_ms": 34.0939585
+    },
+    {
+      "rows": 178,
+      "keys": 262322,
+      "reference_tile": 85,
+      "reference_tail": 8,
+      "values": 546816,
+      "unequal_bf16": 0,
+      "paired_ms": [
+        {
+          "reference": 69.070167,
+          "candidate": 35.235167
+        },
+        {
+          "candidate": 35.037875,
+          "reference": 68.766
+        },
+        {
+          "reference": 69.670458,
+          "candidate": 36.21725
+        },
+        {
+          "candidate": 36.715875,
+          "reference": 68.735875
+        },
+        {
+          "reference": 68.675708,
+          "candidate": 34.3655
+        },
+        {
+          "candidate": 35.10075,
+          "reference": 68.927625
+        }
+      ],
+      "median_ms": {
+        "reference": 68.8468125,
+        "candidate": 35.1679585
+      },
+      "median_paired_saving_ms": 33.7775
+    },
+    {
+      "rows": 179,
+      "keys": 262323,
+      "reference_tile": 85,
+      "reference_tail": 9,
+      "values": 549888,
+      "unequal_bf16": 0,
+      "paired_ms": [
+        {
+          "reference": 84.459125,
+          "candidate": 22.914416
+        },
+        {
+          "candidate": 22.857875,
+          "reference": 85.3065
+        },
+        {
+          "reference": 85.046375,
+          "candidate": 22.76575
+        },
+        {
+          "candidate": 22.737375,
+          "reference": 84.6155
+        },
+        {
+          "reference": 84.666667,
+          "candidate": 22.732791
+        },
+        {
+          "candidate": 22.735542,
+          "reference": 85.286125
+        }
+      ],
+      "median_ms": {
+        "reference": 84.856521,
+        "candidate": 22.7515625
+      },
+      "median_paired_saving_ms": 62.107250500000006
+    },
+    {
+      "rows": 192,
+      "keys": 262336,
+      "reference_tile": 85,
+      "reference_tail": 22,
+      "values": 589824,
+      "unequal_bf16": 0,
+      "paired_ms": [
+        {
+          "reference": 88.66675,
+          "candidate": 22.107291
+        },
+        {
+          "candidate": 22.161209,
+          "reference": 87.755875
+        },
+        {
+          "reference": 87.835125,
+          "candidate": 22.123375
+        },
+        {
+          "candidate": 22.171791,
+          "reference": 88.006
+        },
+        {
+          "reference": 89.101417,
+          "candidate": 21.959959
+        },
+        {
+          "candidate": 22.016791,
+          "reference": 85.832875
+        }
+      ],
+      "median_ms": {
+        "reference": 87.9205625,
+        "candidate": 22.115333
+      },
+      "median_paired_saving_ms": 65.7729795
+    },
+    {
+      "rows": 255,
+      "keys": 262399,
+      "reference_tile": 85,
+      "reference_tail": 0,
+      "values": 783360,
+      "unequal_bf16": 0,
+      "paired_ms": [
+        {
+          "reference": 99.094833,
+          "candidate": 26.124917
+        },
+        {
+          "candidate": 26.153875,
+          "reference": 98.663417
+        },
+        {
+          "reference": 98.604917,
+          "candidate": 26.126875
+        },
+        {
+          "candidate": 26.16625,
+          "reference": 98.977834
+        },
+        {
+          "reference": 98.753333,
+          "candidate": 26.175542
+        },
+        {
+          "candidate": 26.222792,
+          "reference": 98.983
+        }
+      ],
+      "median_ms": {
+        "reference": 98.8655835,
+        "candidate": 26.160062500000002
+      },
+      "median_paired_saving_ms": 72.6689995
+    }
+  ]
+}

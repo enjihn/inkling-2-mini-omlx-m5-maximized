@@ -20,7 +20,7 @@
 +        final_capture = None
 +        if 65536 < n_tokens <= 81920 and n_tokens % 2048 == 0:
 +            final_capture = (2047, end)
-+        elif 256 <= end - 262144 <= 511:
++        elif 171 <= end - 262144 <= 511:
 +            final_capture = (end - 262144, end)
          # Keep an entire ordinary chunk between the last skip and DFlash2's first
          # captured row. Smaller ordinary chunks can cover the same interval.
@@ -91,7 +91,7 @@
              **({"native_prefill_cache": True, "terminal_prefill": self._terminal_prefill} if not self.window and type(kv) is KVCache
 -               and 512 <= q.shape[2] <= 2048 else {}),
 +               and (512 <= q.shape[2] <= 2048
-+                    or (256 <= q.shape[2] <= 511 and k.shape[2] - q.shape[2] == 262144)) else {}),
++                    or (171 <= q.shape[2] <= 511 and k.shape[2] - q.shape[2] == 262144)) else {}),
              shared_global_verify=self._shared_global_verify and independent,
              pipelined_global_verify=self._pipelined_global_verify and independent,
              **({"keep_fourth": keep_fourth} if keep_fourth is not None else {}),
@@ -102,7 +102,7 @@
          and (k.shape[2] - length) % 2048 == 0
      )
 +    capture_global = False
-+    if not window and native_prefill_cache and (length == 2047 or 256 <= length <= 511):
++    if not window and native_prefill_cache and (length == 2047 or 171 <= length <= 511):
 +        from omlx.prefill_progress import final_global_capture
 +        capture_global = final_global_capture.get() == (length, k.shape[2])
      upper_global = False

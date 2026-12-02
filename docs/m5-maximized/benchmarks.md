@@ -348,3 +348,18 @@ The current default extends the earlier Metal attention schedule to fresh prompt
 | Same structured output | Previous | 1,705.98 | 1,713.11 | 0.30 s |
 
 Across both orders, retrieval prefill rose **3.55%** and structured-output prefill rose **2.07%**. These rates divide the combined prompt tokens by the combined prefill time. All eight requests passed and stopped normally. Every response matched its reference token for token. Retrieval produced 155 tokens. Structured output produced 331. The smaller 128K gain saved only 0.01 s on the complete response in that run. [Timings and output hashes](prefill-96k-128k.json)
+
+## Short final chunks above 256K
+
+The standard DFlash2 recipe now uses tiled Metal attention when the last prompt chunk contains 171 to 255 rows beyond 262,144. This extends the existing 256- to 511-row path. The scheduler reserves the final prompt token for decode. The new range therefore covers **262,316 through 262,400 rendered tokens**.
+
+| Cold retrieval at 262,337 tokens | Previous | Current |
+| --- | ---: | ---: |
+| Final 192-row chunk | 1.358 s | 0.994 s |
+| Full prefill | 1,242.08 tok/s | 1,285.25 tok/s |
+| Complete response | 215.71 s | 208.46 s |
+| Peak process memory | 52.39 GiB | 52.43 GiB |
+
+Each build ran once on a fresh server after a short unrelated warmup. Both used the official target weights, DFlash2 depth three, effort 0.99, temperature 1.0 and seed 20261205. Both stopped normally, returned the three correct seal numbers and generated the same 207 tokens. Of the 7.25 seconds saved on the complete response, **0.36 seconds** fell in the changed chunk. Earlier chunks used the same code.
+
+The warmed global-attention call at 192 rows fell from 87.92 to 22.12 ms on synthetic BF16 inputs. Across 171, 178, 179, 192 and 255 rows, every BF16 output matched and the tiled call finished sooner in all 30 paired timings. [Request and operator measurements](short-final-prefill-256k.json)
