@@ -1,6 +1,7 @@
 # Long-context benchmarks
 
-## Current 256K comparison
+<a id="current-256k-comparison"></a>
+## 256K comparison of .10
 
 Release `.10` and MTPLX Quality 2.13.3 each completed one uncached retrieval request and one uncached coding request on a 40-core M5 Max with 128 GB. Each prompt contained 262,144 tokens.
 
@@ -212,3 +213,44 @@ On synthetic native-layout tensors, one global-attention visit at 262,147 keys a
 A separate baseline profile sampled 15 ordinary DFlash2 cycles with synchronization. Median target-phase wall, calling-thread CPU, and GPU interval times were 65.96, 10.42, and 61.91 ms. The corresponding next-draft times were 5.47, 1.29, and 4.18 ms. CPU and GPU work can overlap within a phase. The timing probe synchronized each sampled phase and slowed those cycles.
 
 The packaged default also passed a separate uncached 262,144-token retrieval task. It read the prompt at 1,310.23 tok/s and decoded at 46.25 tok/s. All 288 generated tokens matched the reference. This retrieval run had no paired control. The coding comparison covers one prompt and seed. [Measured records](two-bank-decode.json)
+
+## Prefill at 24K, 64K and above 256K
+
+The `.10` controller fast path skipped fresh prompts between 16,386 and 81,920 tokens. Release `.11` enables the same fused controller on full 2,048-token chunks in that interval. It also keeps controller fusion, buffer reuse and final-layer shortcuts active in the server’s existing 512-token allowance above 262,144. The tests used the official target, DFlash2, a 40-core M5 Max with 128 GB, effort 0.99, temperature 1.0, and seed 20261205. The prompts were uncached. Each server ran a short unrelated warmup. Local telemetry reported AC power.
+
+| Input tokens | Task | .10 prefill | .11 prefill | Runs per setting |
+| ---: | --- | ---: | ---: | ---: |
+| 24,577 | Structured output | 2,363.17 | 2,620.15 | 2 |
+| 65,536 | Retrieval | 1,958.93 | 2,087.47 | 2 |
+| 262,401 | Retrieval | 938.57 | 1,264.39 | 1 |
+
+Rates are prompt tokens per second. The first two rows pool input tokens over summed raw prompt-processing time. The two settings ran in opposite orders for each middle-length task. All output token IDs matched within each fixture. At 262,401 tokens, all 144 IDs matched.
+
+| Input | Order | Profile | Prefill tok/s | First token | Complete answer |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 24,577 | 1 | .10 | 2,382.40 | 10.45 s | 13.20 s |
+| 24,577 | 2 | .11 | 2,643.12 | 9.43 s | 12.23 s |
+| 24,577 | 3 | .11 | 2,596.87 | 9.60 s | 12.52 s |
+| 24,577 | 4 | .10 | 2,345.11 | 10.61 s | 13.43 s |
+| 65,536 | 1 | .11 | 2,119.87 | 31.11 s | 32.96 s |
+| 65,536 | 2 | .10 | 1,938.26 | 34.00 s | 35.85 s |
+| 65,536 | 3 | .10 | 1,979.67 | 33.29 s | 35.14 s |
+| 65,536 | 4 | .11 | 2,056.33 | 32.06 s | 33.93 s |
+| 262,401 | 1 | .10 | 938.57 | 280.00 s | 282.73 s |
+| 262,401 | 2 | .11 | 1,264.39 | 207.91 s | 210.39 s |
+
+The 262,401-token comparison has one run per setting. Other Mac activity was not controlled, and thermal conditions and GPU clocks can vary between runs. The 262,144-token dispatch stays on its .10 path.
+
+A separate replay of the original 16,384-token parcel task reached 2,318.75 prompt tok/s on `.10` and 2,571.83 on the packaged `.11`. Both matched all 87 historical output tokens. The release uses the same prefill path at this length, so this difference illustrates run-to-run variation.
+
+The same packaged `.11` server then completed the 24,577- and 65,536-token tasks at 2,308.52 and 1,997.89 prompt tok/s. Both had zero cache hits. All 289 and 152 generated tokens matched the paired tests. These final checks used one running server and differ from the fresh-server pairs above. [Measurements](prefill-prompt-ranges.json)
+
+The fixture generator provides `structured-24577`, `retrieval-65536`, and `retrieval-262401`. Start a fresh server from the repository root. Send an unrelated short warmup first. Then generate and submit the fixture. Replace `retrieval-262401` with either middle-length task to reproduce that prompt.
+
+```sh
+python3 docs/m5-maximized/fixture.py retrieval-262401 > /tmp/inkling-prefill.json
+curl -fsSN http://127.0.0.1:18082/v1/chat/completions \
+  -H 'Content-Type: application/json' --data-binary @/tmp/inkling-prefill.json
+```
+
+[Fixture generator](fixture.py)

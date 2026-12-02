@@ -40,11 +40,15 @@ The optional last-prompt RAM snapshot returned a 256K followup's first token in 
 
 The default shares long-context attention data across query heads. On the 256K coding fixture, decode rose from 47.23 to 50.14 tok/s. Cold completion took 0.36 seconds longer. With the same prefix cached, mean completion time fell from 9.75 to 9.04 seconds. Every measured request returned the same 418 tokens. [Test conditions and results](docs/m5-maximized/benchmarks.md#two-bank-global-decode-attention-at-256k)
 
-## 256K performance
+<a id="256k-performance"></a>
+
+## Prefill and decode
+
+Release `.11` reached **2,620 prompt tok/s at 24,577 tokens** and **2,087 at 65,536**. The previous default reached 2,363 and 1,959 on the same tasks. On a 262,401-token retrieval prompt, prefill rose from 939 to 1,264 tok/s. The generated tokens matched for each task. [Measurements and conditions](docs/m5-maximized/benchmarks.md#prefill-at-24k-64k-and-above-256k)
 
 ![256K rates for this recipe and MTPLX Quality, respectively. Retrieval prefill 1,310.23 and 977.42, decode 46.25 and 29.89. Coding prefill 1,096.48 and 906.35, decode 42.93 and 34.61.](docs/m5-maximized/assets/throughput.svg)
 
-The current recipe and MTPLX Quality 2.13.3 each completed one uncached retrieval request and one uncached coding request on a 40-core M5 Max with 128 GB. Each prompt contained 262,144 tokens. Both used Max reasoning, temperature 1.0 and seed 20261205. All four answers passed.
+Release .10 at public commit `2aa0a63` and MTPLX Quality 2.13.3 each completed one uncached retrieval request and one uncached coding request on a 40-core M5 Max with 128 GB. Each prompt contained 262,144 tokens. Both used Max reasoning, temperature 1.0 and seed 20261205. All four answers passed.
 
 | Task | Engine | Prefill tok/s | Decode tok/s | First token | Complete answer |
 | --- | --- | ---: | ---: | ---: | ---: |

@@ -31,6 +31,8 @@ CASES = {
     ),
 }
 # The suffix is the total rendered input length with the pinned chat template.
+CASES["retrieval-262401"] = (18735, 14, *CASES["retrieval"][2:])
+CASES["retrieval-65536"] = (4673, 17, *CASES["retrieval"][2:])
 CASES["retrieval-98303"] = (7013, 24, *CASES["retrieval"][2:])
 CASES["retrieval-261633"] = (18680, 16, *CASES["retrieval"][2:])
 CASES["structured-131097"] = (
@@ -45,6 +47,8 @@ CASES["structured-131097"] = (
     "using the agency facts. Use an integer for target_hours.",
 )
 
+
+CASES["structured-24577"] = (1747, 23, *CASES["structured-131097"][2:])
 
 def request(task, model):
     lines, padding, facts, question = CASES[task]

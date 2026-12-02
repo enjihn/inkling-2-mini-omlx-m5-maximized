@@ -50,9 +50,15 @@ The model list confirms the server is reachable. Use the arithmetic request to c
 | Prefix cache | Off by default. Use `--prefix-cache` for disk storage or `--ram-prefix-cache` for a 4 GiB memory cache. Both apply to the current launcher session. |
 | Tool calls | The server handles `tool_choice="required"` as `"auto"`. A request can finish without a tool call. |
 
-The standard DFlash2 profile skips unused final-layer work on eligible full chunks of fresh text prompts from 81,921 through 262,144 tokens. When the final chunk has 1,536 to 2,046 rows, the same profile releases idle buffers and uses tiled global attention. [Measured final chunks](benchmarks.md#near-full-final-prompt-chunks) If the next chunk would exceed the memory budget, the scheduler can release idle Metal buffers before it discards the partial prompt. The server logs the cache position and predicted shortfall for each reclaim. Use `--no-terminal-kv-only-256k` to disable the final-layer shortcut throughout that range. [Memory pressure measurements](benchmarks.md#reclaiming-memory-during-256k-prefill) Prefix reuse, alternative draft modes, and custom kernel profiles keep their existing paths.
+The standard DFlash2 profile skips unused final-layer work on eligible full chunks of fresh text prompts from 81,921 through 262,656 tokens. When the final chunk has 1,536 to 2,046 rows, the same profile releases idle buffers and uses tiled global attention. [Measured final chunks](benchmarks.md#near-full-final-prompt-chunks) If the next chunk would exceed the memory budget, the scheduler can release idle Metal buffers before it discards the partial prompt. The server logs the cache position and predicted shortfall for each reclaim. Use `--no-terminal-kv-only-256k` to disable the final-layer shortcut throughout that range. [Memory pressure measurements](benchmarks.md#reclaiming-memory-during-256k-prefill) Prefix reuse, alternative draft modes, and custom kernel profiles keep their existing paths.
 
 The default profile includes fused controller inputs. Use `--no-fused-controller-inputs` for a comparison with that optimization disabled. Use `./recipe/serve --help` for the rest of the options. [Kernel behavior](implementation.md)
+
+## Extended prompt prefill
+
+The default DFlash2 profile extends fused controller inputs on eligible full prompt chunks through 262,656 tokens. It also extends long-prompt buffer reuse and final-layer work selection through that limit. Cached requests and alternate profiles use their existing paths. The 262,144-token dispatch stays on its .10 path.
+
+Use `--no-fused-controller-inputs` to disable the controller optimization. Use `--no-terminal-kv-only-256k` to disable the final-layer shortcut. [Measurements and fixtures](benchmarks.md#prefill-at-24k-64k-and-above-256k)
 
 ## Two-bank decode attention
 

@@ -221,6 +221,8 @@ def serve(port, trace, *, prefix_cache=False, ram_prefix_cache=False, auto_decod
             and os.environ.get("INKLING_DIRECT_ATTENTION_MERGE", "1") == "1"
         ):
             patches.append("two-bank-global-decode")
+        if "terminal-interior-kv256" in patches and not last_prompt_cache:
+            patches.append("prefill-prompt-ranges")
         for patch in patches:
             subprocess.run(["git", "apply", ROOT / "recipe/patches" / f"{patch}.patch"], cwd=runtime, check=True)
         os.environ.update(

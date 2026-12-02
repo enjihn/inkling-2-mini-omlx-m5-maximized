@@ -1,0 +1,29 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4686,7 +4686,7 @@
+                 and not boundary_enabled
+             )
+         fresh_long_pool = (
+-            81920 < n_tokens <= 262144 and existing_cache is None and base_size == 0
++            81920 < n_tokens <= 262656 and existing_cache is None and base_size == 0
+             and vlm_embeds is None and not boundary_enabled
+         )
+         use_pool = pool_mode == "1" or (
+@@ -4719,7 +4719,7 @@
+         private_terminal = (
+             # Leave ordinary terminal prefill off. Full chunks after the skip
+             # restore the convolution state using the released global kernel.
+-            81920 < n_tokens <= 262144 and len(request.prompt_token_ids) == n_tokens
++            81920 < n_tokens <= 262656 and len(request.prompt_token_ids) == n_tokens
+             and existing_cache is None and base_size == 0 and vlm_embeds is None
+             and not request.vlm_extra_keys_for_cache and request.specprefill_indices is None
+             and self.config.max_num_seqs == 1 and self.block_aware_cache is None
+@@ -4917,7 +4917,7 @@
+                 controller_scope = fresh_controller_prefill.set(
+                     (
+                         4096 <= n_tokens <= 16385
+-                        or (81920 < n_tokens <= 262144 and n_to_process == 2048)
++                        or (16385 < n_tokens <= 262656 and n_to_process == 2048)
+                     ) and existing_cache is None and base_size == 0
+                     and vlm_embeds is None and not boundary_enabled
+                 )
