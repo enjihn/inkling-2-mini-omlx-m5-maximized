@@ -349,6 +349,19 @@ The December 2.2 recipe extended the earlier Metal attention schedule to fresh p
 
 Across both orders, retrieval prefill rose **3.55%** and structured-output prefill rose **2.07%**. These rates divide the combined prompt tokens by the combined prefill time. All eight requests passed and stopped normally. Every response matched its reference token for token. Retrieval produced 155 tokens. Structured output produced 331. The smaller 128K gain saved only 0.01 s on the complete response in that run. [Timings and output hashes](prefill-96k-128k.json)
 
+## Short final chunks below 256K
+
+The standard DFlash2 path can use tiled global attention on a final chunk of 171 to 511 rows after a 2,048-token-aligned prefix from 196,608 through 260,096 keys. The final prompt token is reserved for decode. The existing path after 262,144 keys remains available. The exact 262,144-token prompt is unaffected.
+
+| Cold retrieval at 260,289 tokens | Previous | Candidate |
+| --- | ---: | ---: |
+| Prefill (tok/s) | 1,301.21 | 1,312.31 |
+| Final 192-row chunk (s) | 1.143 | 0.657 |
+| First token (s) | 200.412 | 198.721 |
+| Complete response (s) | 204.229 | 202.502 |
+
+Each build ran once, in the order shown, on a fresh server after an unrelated short warmup. Both used the official target weights, DFlash2 depth three, effort 0.99, temperature 1.0 and seed 20261205. Neither reused cached prompt tokens. Both returned the correct answer and the same 200 token IDs. The final chunk was 0.486 seconds faster. The complete response was 1.727 seconds faster. Work and timing variation outside that chunk also contributed. This one task does not establish a gain across all eligible shapes. In a separate synthetic BF16 operator screen, all output values matched across 11 tested shapes at aligned prefixes of 196,608, 229,376 and 260,096 keys. Each shape used four warmed pairs. In a separate real-input replay, all 4,718,592 BF16 values matched across eight global attention visits. Synchronized operator times totaled 783.70 ms for the reference and 190.28 ms for the candidate. The first reference call was colder. These are operator times, not complete-request times. [Run data](short-final-prefill-below-256k.json)
+
 ## Short final chunks above 256K
 
 The standard DFlash2 recipe now uses tiled Metal attention when the last prompt chunk contains 171 to 255 rows beyond 262,144. This extends the existing 256- to 511-row path. The scheduler reserves the final prompt token for decode. The new range therefore covers **262,316 through 262,400 rendered tokens**.
