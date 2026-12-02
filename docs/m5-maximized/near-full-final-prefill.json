@@ -1,0 +1,255 @@
+{
+  "cases": {
+    "98303": {
+      "combined": {
+        "prompt_tokens": 98303,
+        "prompt_sha256": "ca108ed17d25532b24cfe801104ff31e1e5f481cfc5a96bb11c8995bd3cf8cea",
+        "generated_tokens": 155,
+        "output_sha256": "b0c42c02fab43ad3fa6d5f636a34c7f0bb67925c7235f2f60e40d722ae3a464d",
+        "boundary_overhead_plus_final_ms": 2418.5229999999997,
+        "whole_two_chunks_ms": 4382.61,
+        "prefill": 1289.27,
+        "decode": 55.11,
+        "ttft_s": 76.56549291696865,
+        "wall_s": 79.165882124973,
+        "sampled_peak_bytes": 49789223400,
+        "pre_tail_high_water_bytes": 49789256168,
+        "process_high_water_bytes": 53873852904,
+        "grade": {
+          "passed": true,
+          "reason": null
+        },
+        "previous_chunk": {
+          "end": 96256,
+          "keep": false,
+          "idle_mib_before_release": 21597.4,
+          "model_ms": 1964.086,
+          "total_ms": 2028.805,
+          "overhead_ms": 64.718
+        },
+        "final_chunk": {
+          "end": 98302,
+          "keep": false,
+          "idle_mib_before_release": 26813.1,
+          "model_ms": 2265.817,
+          "total_ms": 2353.805,
+          "overhead_ms": 87.987
+        }
+      },
+      "published": {
+        "prompt_tokens": 98303,
+        "prompt_sha256": "ca108ed17d25532b24cfe801104ff31e1e5f481cfc5a96bb11c8995bd3cf8cea",
+        "generated_tokens": 155,
+        "output_sha256": "b0c42c02fab43ad3fa6d5f636a34c7f0bb67925c7235f2f60e40d722ae3a464d",
+        "boundary_overhead_plus_final_ms": 2563.3450000000003,
+        "whole_two_chunks_ms": 4101.817,
+        "prefill": 1580.16,
+        "decode": 67.9,
+        "ttft_s": 62.45460900000762,
+        "wall_s": 64.59757420798996,
+        "sampled_peak_bytes": 58045071776,
+        "pre_tail_high_water_bytes": 49886331296,
+        "process_high_water_bytes": 59210072480,
+        "grade": {
+          "passed": true,
+          "reason": null
+        },
+        "previous_chunk": {
+          "end": 96256,
+          "keep": true,
+          "idle_mib_before_release": 21597.7,
+          "model_ms": 1538.472,
+          "total_ms": 1538.823,
+          "overhead_ms": 0.351
+        },
+        "final_chunk": {
+          "end": 98302,
+          "keep": false,
+          "idle_mib_before_release": 31921.2,
+          "model_ms": 2490.562,
+          "total_ms": 2562.994,
+          "overhead_ms": 72.432
+        }
+      },
+      "NAX_only": {
+        "prompt_tokens": 98303,
+        "prompt_sha256": "ca108ed17d25532b24cfe801104ff31e1e5f481cfc5a96bb11c8995bd3cf8cea",
+        "generated_tokens": 155,
+        "output_sha256": "b0c42c02fab43ad3fa6d5f636a34c7f0bb67925c7235f2f60e40d722ae3a464d",
+        "boundary_overhead_plus_final_ms": 2019.77,
+        "whole_two_chunks_ms": 3739.98,
+        "prefill": 1430.41,
+        "decode": 69.04,
+        "ttft_s": 68.96072000003187,
+        "wall_s": 71.07339683402097,
+        "sampled_peak_bytes": 62725161448,
+        "pre_tail_high_water_bytes": 49878352360,
+        "process_high_water_bytes": 62911529448,
+        "grade": {
+          "passed": true,
+          "reason": null
+        },
+        "previous_chunk": {
+          "end": 96256,
+          "keep": true,
+          "idle_mib_before_release": 21852.2,
+          "model_ms": 1720.211,
+          "total_ms": 1720.537,
+          "overhead_ms": 0.327
+        },
+        "final_chunk": {
+          "end": 98302,
+          "keep": false,
+          "idle_mib_before_release": 35283.8,
+          "model_ms": 1939.969,
+          "total_ms": 2019.443,
+          "overhead_ms": 79.474
+        }
+      },
+      "affected_ms_saved": 144.82200000000057,
+      "ttft_seconds_saved": -14.11088391696103,
+      "note": "Single request per arm. Affected interval is prior boundary overhead plus final chunk. Whole-request speed and memory vary by run."
+    },
+    "261633": {
+      "combined": {
+        "prompt_tokens": 261633,
+        "prompt_sha256": "9fa384e835d90545c2401189ad64ab4a8945b77a61d75c0ab2075b2159961477",
+        "generated_tokens": 123,
+        "output_sha256": "d766502495ef9ba8644fc47ecf784e629be1ca26216fc1b4b1cc0951dc9336b0",
+        "boundary_overhead_plus_final_ms": 2861.381,
+        "whole_two_chunks_ms": 6198.657999999999,
+        "prefill": 1063.66,
+        "decode": 41.08,
+        "ttft_s": 246.33817954099504,
+        "wall_s": 249.22148725000443,
+        "sampled_peak_bytes": 55243768152,
+        "pre_tail_high_water_bytes": 55547117912,
+        "process_high_water_bytes": 56027431280,
+        "grade": {
+          "passed": true,
+          "reason": null
+        },
+        "previous_chunk": {
+          "end": 260096,
+          "keep": false,
+          "idle_mib_before_release": 20536.9,
+          "model_ms": 3337.277,
+          "total_ms": 3402.562,
+          "overhead_ms": 65.285
+        },
+        "final_chunk": {
+          "end": 261632,
+          "keep": false,
+          "idle_mib_before_release": 23925.5,
+          "model_ms": 2730.055,
+          "total_ms": 2796.096,
+          "overhead_ms": 66.041
+        }
+      },
+      "NAX_only": {
+        "prompt_tokens": 261633,
+        "prompt_sha256": "9fa384e835d90545c2401189ad64ab4a8945b77a61d75c0ab2075b2159961477",
+        "generated_tokens": 123,
+        "output_sha256": "d766502495ef9ba8644fc47ecf784e629be1ca26216fc1b4b1cc0951dc9336b0",
+        "boundary_overhead_plus_final_ms": 3823.914,
+        "whole_two_chunks_ms": 7931.281,
+        "prefill": 898.3,
+        "decode": 30.93,
+        "ttft_s": 291.72348858299665,
+        "wall_s": 295.53874579200055,
+        "sampled_peak_bytes": 54503276696,
+        "pre_tail_high_water_bytes": 54996041880,
+        "process_high_water_bytes": 55582081200,
+        "grade": {
+          "passed": true,
+          "reason": null
+        },
+        "previous_chunk": {
+          "end": 260096,
+          "keep": false,
+          "idle_mib_before_release": 20528.2,
+          "model_ms": 4107.366,
+          "total_ms": 4218.352,
+          "overhead_ms": 110.985
+        },
+        "final_chunk": {
+          "end": 261632,
+          "keep": false,
+          "idle_mib_before_release": 23403.2,
+          "model_ms": 3607.028,
+          "total_ms": 3712.929,
+          "overhead_ms": 105.901
+        }
+      },
+      "published": {
+        "prompt_tokens": 261633,
+        "prompt_sha256": "9fa384e835d90545c2401189ad64ab4a8945b77a61d75c0ab2075b2159961477",
+        "generated_tokens": 123,
+        "output_sha256": "d766502495ef9ba8644fc47ecf784e629be1ca26216fc1b4b1cc0951dc9336b0",
+        "boundary_overhead_plus_final_ms": 5705.388,
+        "whole_two_chunks_ms": 8844.962,
+        "prefill": 938.03,
+        "decode": 38.93,
+        "ttft_s": 279.43734725000104,
+        "wall_s": 282.4419963329565,
+        "sampled_peak_bytes": 61589438928,
+        "pre_tail_high_water_bytes": 55774872016,
+        "process_high_water_bytes": 61589455312,
+        "grade": {
+          "passed": true,
+          "reason": null
+        },
+        "previous_chunk": {
+          "end": 260096,
+          "keep": true,
+          "idle_mib_before_release": 20536.9,
+          "model_ms": 3139.575,
+          "total_ms": 3139.926,
+          "overhead_ms": 0.352
+        },
+        "final_chunk": {
+          "end": 261632,
+          "keep": false,
+          "idle_mib_before_release": 29139.2,
+          "model_ms": 5638.063,
+          "total_ms": 5705.036,
+          "overhead_ms": 66.973
+        }
+      },
+      "affected_ms_saved": 2844.007,
+      "ttft_seconds_saved": 33.099167709006,
+      "note": "Single request per arm. Affected interval is prior boundary overhead plus final chunk. Whole-request speed and memory vary by run."
+    }
+  },
+  "fixture": {
+    "case": "retrieval-261633",
+    "filler_lines": 18680,
+    "padding_words": 16,
+    "request_equal_to_test": true,
+    "message_sha256": "7c7190bb085b260f6bbbcb19ffaaff4dd3ae859b95f4f46094ac3c2e212a9a10"
+  },
+  "base_public_commit": "ff098c36ef72d7d5cba93e71b6043cc4d28d38b4",
+  "hardware": "40-core M5 Max with 128 GB on external power in High Power Mode",
+  "target_revision": "ed40e7da625f594fc9c4990f5f66be24873c22d7",
+  "draft": "DFlash2",
+  "sampling": {
+    "reasoning_effort": 0.99,
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "top_k": 0,
+    "seed": 20261205,
+    "max_tokens": 8192,
+    "concurrency": 1
+  },
+  "method": "Fresh server, short warmup, then a single uncached request for each profile. At 98,303 tokens the order was published, NAX only, combined. At 261,633 tokens the order was NAX only, published, combined. All graded responses stopped normally.",
+  "parity": {
+    "actual_prompt_tokens": 98303,
+    "layer_visits": 8,
+    "checked_bf16_values": 88031232,
+    "differing_values": 0,
+    "actual_final_chunk_rows": 2046,
+    "clipped_input_rows": 1536,
+    "matching_seed_logits": true,
+    "matching_draft_captures": 4
+  }
+}

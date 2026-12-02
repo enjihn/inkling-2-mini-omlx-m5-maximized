@@ -191,6 +191,7 @@ def serve(port, trace, *, prefix_cache=False, ram_prefix_cache=False, auto_decod
                     "terminal-interior-kv64",
                     "terminal-interior-kv256",
                     "reclaim-private-prefill-pool",
+                    "near-full-final-prefill",
                 ))
         if compact_draft_index:
             patches.append("compact-dflash2-index")

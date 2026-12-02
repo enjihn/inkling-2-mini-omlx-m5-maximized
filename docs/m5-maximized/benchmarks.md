@@ -123,3 +123,18 @@ The new default skipped final-layer work on 45 and 62 chunks, respectively. Both
 Peak sampled server memory rose from 52.78 to 54.99 GiB on retrieval and fell from 48.43 to 48.28 GiB on structured output.
 
 A separate replay of the 98,303-token prompt compared the two implementations after cache repair. The key, value and convolution state matched at all 48 layer visits. The four draft inputs over the 2,047-row capture window, the first decode input’s four captured states and its target logits also matched. [Timings and state replay](terminal-prefill-range.json)
+
+## Near-full final prompt chunks
+
+The default DFlash2 profile uses tiled global attention when an eligible long prompt ends with 1,536 to 2,046 prefill rows. It releases unused buffers from the preceding full chunk before it processes that final group of rows. A prompt of exactly 262,144 tokens ends with 2,047 prefill rows and keeps its previous execution path.
+
+| Actual prompt | Final rows | Buffer release and final chunk | Peak server memory | Whole-prompt prefill | Time to correct answer |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 98,303 | 2,046 | 2.56 → 2.42 s | 55.14 → 50.17 GiB | 1,580.16 → 1,289.27 tok/s | 64.60 → 79.17 s |
+| 261,633 | 1,536 | 5.71 → 2.86 s | 57.36 → 52.18 GiB | 938.03 → 1,063.66 tok/s | 282.44 → 249.22 s |
+
+Each pair shows the previous default followed by the new one. Both profiles ran the same cold parcel retrieval once at maximum effort. The final-chunk timing includes the preceding chunk’s buffer-management overhead. Peak memory is the server process’s lifetime peak as reported by macOS. The measured final interval fell by 0.15 s at 98,303 tokens and 2.84 s at 261,633 tokens. The complete 98,303-token request took 14.57 s longer. The complete 261,633-token request finished 33.22 s sooner. Most of each wall-time difference occurred in earlier chunks that used the same kernels.
+
+The complete responses matched all 155 and 123 reference tokens, respectively. A separate replay compared all eight global-attention visits on the 98,303-token prompt. All 88,031,232 BF16 values matched across the actual final chunk and a 1,536-row slice. The first target logits and four draft captures also matched. [Measurements and conditions](near-full-final-prefill.json)
+
+Use `retrieval-98303` or `retrieval-261633` with the [fixture generator](fixture.py) to repeat these requests.

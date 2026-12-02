@@ -57,6 +57,7 @@ Each row compares runs on the official target. Rates apply to the stated task an
 
 | Change | Measured result |
 | --- | --- |
+| Use tiled attention on near-full final chunks | The final prefill interval on 261,633-token retrieval fell from **5.71 to 2.86 s**. Peak server memory on 98,303-token retrieval fell from **55.14 to 50.17 GiB**. [Full-request times and limits](docs/m5-maximized/benchmarks.md#near-full-final-prompt-chunks) |
 | Extend final-layer prefill to 81,921 through 262,144 tokens | On 98,303-token retrieval, prefill rose from **1,623.69 to 1,671.05 tok/s**. On 131,097-token structured output, it rose from **1,328.74 to 1,381.02 tok/s**. Both answers matched token for token. [Matched runs](docs/m5-maximized/benchmarks.md#final-layer-prefill-from-81921-to-262144-tokens) |
 | Recover unused buffers under memory pressure | The 262,144-token coding prompt finished at **1,238.70 prefill tok/s** with two buffer reclaims and zero restarts. [Speed by cache position](docs/m5-maximized/benchmarks.md#how-prefill-speed-changes-as-the-cache-grows) |
 | Release unused buffers before the final 256K chunk | Peak process memory fell from **66.63 to 56.84 GiB**. All 418 coding tokens matched. [Peak memory](docs/m5-maximized/benchmarks.md#peak-memory-on-the-256k-coding-fixture) |

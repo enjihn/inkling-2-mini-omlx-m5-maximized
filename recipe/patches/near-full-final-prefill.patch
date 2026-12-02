@@ -1,0 +1,47 @@
+--- a/omlx/patches/inkling2/kernels.py
++++ b/omlx/patches/inkling2/kernels.py
+@@ -919,11 +919,16 @@
+     if ragged_global:
+         from omlx.prefill_progress import uncached_prefill_tokens
+         ragged_global = uncached_prefill_tokens.get() == k.shape[2] + 1
++    long_ragged = (
++        native_prefill_cache and 1536 <= length <= 2046
++        and 81920 < k.shape[2] + 1 <= 262144
++        and (k.shape[2] - length) % 2048 == 0
++    )
+     upper_global = False
+     if (
+         not window and native_prefill_cache and 65536 < k.shape[2] <= 262144
+         and (
+-            (length == 2048 and k.shape[2] % 2048 == 0)
++            long_ragged or (length == 2048 and k.shape[2] % 2048 == 0)
+             or (length == 2047 and 81920 < k.shape[2] and (k.shape[2] + 1) % 2048 == 0)
+         )
+     ):
+@@ -937,7 +942,7 @@
+             and (length == 2048 or uncached_prefill_tokens.get() == k.shape[2] + 1)
+         )
+     if (
+-        not window and left_padding is None and b == 1 and (length in (2047, 2048) or ragged_global or short_global)
++        not window and left_padding is None and b == 1 and (length in (2047, 2048) or ragged_global or short_global or (long_ragged and upper_global))
+         and q.shape == (1, 24, length, 128) and k.shape == v.shape
+         and k.shape[1] == 8 and k.shape[-1] == 128 and length <= k.shape[2]
+         and (k.shape[2] <= 65536 or upper_global)
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -5078,8 +5078,13 @@
+                 and not boundary_enabled and self._prefill_memory_guard
+                 and self._memory_limit_bytes > 0
+                 and n_to_process == prefill_step_size == 2048
+-                # The 2,047-row draft capture needs different workspace sizes.
+-                and not (n_tokens == 262144 and private_terminal and input_arr.shape[1] == 2047)
++                # Release idle full-chunk buffers before these final capture shapes.
++                and not (
++                    private_terminal and (
++                        1536 <= input_arr.shape[1] <= 2046
++                        or (n_tokens == 262144 and input_arr.shape[1] == 2047)
++                    )
++                )
+                 and (retain_prefill_pool or keep_long_pool or _trace_processed_before % 4096 == 0)
+                 and self._current_usage_bytes() + mx.get_cache_memory() < self._memory_limit_bytes
+             )

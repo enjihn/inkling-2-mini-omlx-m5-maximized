@@ -32,6 +32,7 @@ CASES = {
 }
 # The suffix is the total rendered input length with the pinned chat template.
 CASES["retrieval-98303"] = (7013, 24, *CASES["retrieval"][2:])
+CASES["retrieval-261633"] = (18680, 16, *CASES["retrieval"][2:])
 CASES["structured-131097"] = (
     9356,
     17,
