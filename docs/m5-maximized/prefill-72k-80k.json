@@ -1,0 +1,161 @@
+{
+  "baseline": "recipe-2026-12-01.11",
+  "candidate": "recipe-2026-12-01.12",
+  "patch_sha256": "368289effc18dff613c6eddcd5b0b717ef58d919bd92439f88cc94804704faee",
+  "machine": "40-core M5 Max with 128 GB",
+  "target": "thinkingmachines/Inkling-2-Mini",
+  "target_revision": "ed40e7da625f594fc9c4990f5f66be24873c22d7",
+  "draft": "DFlash2",
+  "settings": {
+    "reasoning_effort": 0.99,
+    "temperature": 1.0,
+    "seed": 20261205,
+    "cached_prompt_tokens": 0,
+    "concurrency": 1
+  },
+  "method": "Fresh server and unrelated short warmup per request. Each selected pair ran release first and candidate second.",
+  "candidate_scope": "The 73,729-token pair used the earlier candidate. The final-tail guard is inactive at its 2,048-row final chunk and at the 69,712-token state check.",
+  "limits": "One response per arm and fixture. Other Mac activity was not controlled. Thermal and clock conditions may vary.",
+  "cases": {
+    "73729": {
+      "release": {
+        "n": 73729,
+        "task": "structured",
+        "order": 1,
+        "arm": "release",
+        "prompt_sha256": "ccc6ccef200295f8f02a0e40ff49947264146d4c3e9c61d6bb0dfc2899f05b6d",
+        "prefill": 1580.48,
+        "prefill_seconds": 46.65,
+        "decode": 68.61,
+        "ttft": 46.83874520799145,
+        "wall": 50.24354137497721,
+        "cached": 0,
+        "finish": "stop",
+        "passed": true,
+        "output_tokens": 242,
+        "output_sha256": "bb01827bba2a8f977f32448fecdd7f8c535aaca1e514065c814571cae272b613",
+        "sampled_peak_bytes": 47531344192,
+        "process_high_water_bytes": 48103326016
+      },
+      "combined": {
+        "n": 73729,
+        "task": "structured",
+        "order": 2,
+        "arm": "combined",
+        "prompt_sha256": "ccc6ccef200295f8f02a0e40ff49947264146d4c3e9c61d6bb0dfc2899f05b6d",
+        "prefill": 1824.63,
+        "prefill_seconds": 40.41,
+        "decode": 70.49,
+        "ttft": 40.62909716699505,
+        "wall": 43.91045337502146,
+        "cached": 0,
+        "finish": "stop",
+        "passed": true,
+        "output_tokens": 242,
+        "output_sha256": "bb01827bba2a8f977f32448fecdd7f8c535aaca1e514065c814571cae272b613",
+        "sampled_peak_bytes": 49057366384,
+        "process_high_water_bytes": 49057497456
+      }
+    },
+    "81920": {
+      "release": {
+        "n": 81920,
+        "task": "retrieval",
+        "order": 3,
+        "arm": "release",
+        "prompt_sha256": "71d559a76bb613fe00f0c98e8453ec74e7a027318c0eafaa2fd6674b5db7cd4d",
+        "prefill": 1735.67,
+        "prefill_seconds": 47.2,
+        "decode": 77.84,
+        "ttft": 47.428027208021376,
+        "wall": 50.2844403750496,
+        "cached": 0,
+        "finish": "stop",
+        "passed": true,
+        "output_tokens": 234,
+        "output_sha256": "b41221e824ec0abfcb962870c68214134fe09599146928a48ba176e090624abf",
+        "sampled_peak_bytes": 47924347248,
+        "process_high_water_bytes": 48329949552
+      },
+      "combined": {
+        "n": 81920,
+        "task": "retrieval",
+        "order": 4,
+        "arm": "gaptrim",
+        "prompt_sha256": "71d559a76bb613fe00f0c98e8453ec74e7a027318c0eafaa2fd6674b5db7cd4d",
+        "prefill": 1890.97,
+        "prefill_seconds": 43.32,
+        "decode": 77.4,
+        "ttft": 43.515715374960564,
+        "wall": 46.41990799998166,
+        "cached": 0,
+        "finish": "stop",
+        "passed": true,
+        "output_tokens": 234,
+        "output_sha256": "b41221e824ec0abfcb962870c68214134fe09599146928a48ba176e090624abf",
+        "sampled_peak_bytes": 48159129896,
+        "process_high_water_bytes": 49322000680
+      }
+    }
+  },
+  "earlier_81920_design": {
+    "measurements": {
+      "release": {
+        "n": 81920,
+        "task": "retrieval",
+        "order": 2,
+        "arm": "release",
+        "prompt_sha256": "71d559a76bb613fe00f0c98e8453ec74e7a027318c0eafaa2fd6674b5db7cd4d",
+        "prefill": 1573.12,
+        "prefill_seconds": 52.08,
+        "decode": 74.73,
+        "ttft": 52.282960875018034,
+        "wall": 55.29072912497213,
+        "cached": 0,
+        "finish": "stop",
+        "passed": true,
+        "output_tokens": 234,
+        "output_sha256": "b41221e824ec0abfcb962870c68214134fe09599146928a48ba176e090624abf",
+        "sampled_peak_bytes": 47954575728,
+        "process_high_water_bytes": 48333291888
+      },
+      "combined": {
+        "n": 81920,
+        "task": "retrieval",
+        "order": 1,
+        "arm": "combined",
+        "prompt_sha256": "71d559a76bb613fe00f0c98e8453ec74e7a027318c0eafaa2fd6674b5db7cd4d",
+        "prefill": 1619.63,
+        "prefill_seconds": 50.58,
+        "decode": 72.48,
+        "ttft": 50.79285974998493,
+        "wall": 53.91797075001523,
+        "cached": 0,
+        "finish": "stop",
+        "passed": true,
+        "output_tokens": 234,
+        "output_sha256": "b41221e824ec0abfcb962870c68214134fe09599146928a48ba176e090624abf",
+        "sampled_peak_bytes": 55405199728,
+        "process_high_water_bytes": 56537170288
+      }
+    },
+    "note": "Earlier design without targeted pre-tail release. Retained to show its memory result."
+  },
+  "state_summary": {
+    "prompt_tokens": 69712,
+    "prompt_sha256": "d1fe87b344af388d5d45f83acc1bc23b185d291719cebbb596fa0afa7341327f",
+    "full_output_ids_match": true,
+    "output_tokens": 314,
+    "exact_state_sha256": {
+      "repair": "642042a0299f89343e2e783dab8739f72aa9bd9dd4eece2e6324192d491f23cf",
+      "window": "55c6a026542424537c25890902136a18268a074fc81b0126ae8f2211b1ec64ed",
+      "seed": "9c1520891e3455ee87bada9460ea0238d7206af2a6409f7c5c77e67a6a3f0764"
+    },
+    "repair_end": 67584,
+    "capture_start": 67664,
+    "capture_rows": [
+      1968,
+      79
+    ]
+  }
+}

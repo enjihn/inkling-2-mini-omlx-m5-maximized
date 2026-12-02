@@ -254,3 +254,24 @@ curl -fsSN http://127.0.0.1:18082/v1/chat/completions \
 ```
 
 [Fixture generator](fixture.py)
+
+## Prefill at 72K and 80K
+
+Recipe `.12` lets eligible fresh prompts from 69,712 through 81,920 tokens reuse buffers between alternate chunks when memory allows. It skips unused work in the final layer until the draft needs its output.
+
+These runs used official target weights, DFlash2, maximum effort 0.99, temperature 1.0 and seed 20261205 on a 40-core M5 Max with 128 GB. The prompts were uncached. Each server received a short unrelated warmup.
+
+| Input | Task | Profile | Prefill tok/s | Decode tok/s | First token | Complete answer | Process high-water |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 73,729 | Structured | .11 | 1,580.48 | 68.61 | 46.84 s | 50.24 s | 44.80 GiB |
+| 73,729 | Structured | .12 | 1,824.63 | 70.49 | 40.63 s | 43.91 s | 45.69 GiB |
+| 81,920 | Retrieval | .11 | 1,735.67 | 77.84 | 47.43 s | 50.28 s | 45.01 GiB |
+| 81,920 | Retrieval | .12 | 1,890.97 | 77.40 | 43.52 s | 46.42 s | 45.93 GiB |
+
+Both settings passed each task. Prompt hashes, generated token hashes, and output counts matched within each pair. Each setting ran once per task. The process high-water is the maximum observed process-lifetime physical footprint. Sampled peaks are recorded separately. Other Mac activity was not controlled. Thermal and clock conditions can vary.
+
+To reproduce the prompts, run the fixture generator from the repository root with `structured-73729` or `retrieval-81920`. Start a fresh server for each measurement and send a short unrelated warmup.
+
+The earlier 81,920-token design reached 52.65 GiB process high-water. Its control reached 45.01 GiB. The shipped recipe releases unused buffers before the final 2,047 rows. The 73,729-token request and the 69,712-token state check ran on the earlier candidate. Both use the same execution path in the shipped recipe.
+
+At the lower boundary of 69,712 tokens, the candidate skipped 32 full final-layer chunks. After the repair chunk, the cached state matched at all 48 layer visits. The draft capture and first seed logits also matched. Both runs returned the same 314 tokens. [Run records](prefill-72k-80k.json)

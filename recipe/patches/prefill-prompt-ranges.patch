@@ -5,7 +5,7 @@
              )
          fresh_long_pool = (
 -            81920 < n_tokens <= 262144 and existing_cache is None and base_size == 0
-+            81920 < n_tokens <= 262656 and existing_cache is None and base_size == 0
++            69711 < n_tokens <= 262656 and existing_cache is None and base_size == 0
              and vlm_embeds is None and not boundary_enabled
          )
          use_pool = pool_mode == "1" or (
@@ -14,7 +14,7 @@
              # Leave ordinary terminal prefill off. Full chunks after the skip
              # restore the convolution state using the released global kernel.
 -            81920 < n_tokens <= 262144 and len(request.prompt_token_ids) == n_tokens
-+            81920 < n_tokens <= 262656 and len(request.prompt_token_ids) == n_tokens
++            69711 < n_tokens <= 262656 and len(request.prompt_token_ids) == n_tokens
              and existing_cache is None and base_size == 0 and vlm_embeds is None
              and not request.vlm_extra_keys_for_cache and request.specprefill_indices is None
              and self.config.max_num_seqs == 1 and self.block_aware_cache is None
@@ -27,3 +27,15 @@
                      ) and existing_cache is None and base_size == 0
                      and vlm_embeds is None and not boundary_enabled
                  )
+@@ -5082,7 +5082,10 @@
+                 and not (
+                     private_terminal and (
+                         1536 <= input_arr.shape[1] <= 2046
+-                        or (n_tokens == 262144 and input_arr.shape[1] == 2047)
++                        or (
++                            (n_tokens == 262144 or 69712 <= n_tokens <= 81920)
++                            and input_arr.shape[1] == 2047
++                        )
+                     )
+                 )
+                 and (retain_prefill_pool or keep_long_pool or _trace_processed_before % 4096 == 0)
