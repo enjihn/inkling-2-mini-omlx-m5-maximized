@@ -51,13 +51,17 @@ The first release and MTPLX Quality processed the same two uncached prompts on a
 
 M5 Maximized decoded faster on both prompts. MTPLX processed the coding prompt faster and used less memory on both tasks. Peak sampled server memory was 64.71 to 66.63 GiB for this fork and 38.26 to 38.81 GiB for MTPLX. The two synthetic tasks use repeated background text. [Conditions, exact inputs and timing records](docs/m5-maximized/benchmarks.md)
 
-In a later 256K coding comparison, the final-layer prefill change reached **1,282.60 prefill tok/s** against 1,164.53 for the control and returned the same 418 tokens. [Matched 256K source comparison](docs/m5-maximized/benchmarks.md#final-layer-prefill-at-256k)
+### Later measurements
 
-Earlier tests reached **1,587.15 prefill tok/s** on a 98,303-token retrieval prompt and **1,571.80 tok/s** on a 131,097-token structured-output prompt. These rates improved on the previous profile by 10.1% and 17.0%. [Inputs and timings](docs/m5-maximized/benchmarks.md#prefill-between-80k-and-256k)
+Each row compares runs on the official target. Rates apply to the stated task and prompt length.
 
-On the 256K coding fixture, releasing unused Metal buffers reduced peak server memory from **66.63 to 56.84 GiB**. All 418 output tokens matched. [Memory measurements](docs/m5-maximized/benchmarks.md#peak-memory-on-the-256k-coding-fixture)
-
-The current default completed a 262,144-token coding prompt under memory pressure at **1,238.70 prefill tok/s**. It released idle Metal buffers twice and finished without restarting prefill. [Speed by cache position](docs/m5-maximized/benchmarks.md#how-prefill-speed-changes-as-the-cache-grows)
+| Change | Measured result |
+| --- | --- |
+| Extend final-layer prefill to 81,921 through 262,144 tokens | On 98,303-token retrieval, prefill rose from **1,623.69 to 1,671.05 tok/s**. On 131,097-token structured output, it rose from **1,328.74 to 1,381.02 tok/s**. Both answers matched token for token. [Matched runs](docs/m5-maximized/benchmarks.md#final-layer-prefill-from-81921-to-262144-tokens) |
+| Recover unused buffers under memory pressure | The 262,144-token coding prompt finished at **1,238.70 prefill tok/s** with two buffer reclaims and zero restarts. [Speed by cache position](docs/m5-maximized/benchmarks.md#how-prefill-speed-changes-as-the-cache-grows) |
+| Release unused buffers before the final 256K chunk | Peak process memory fell from **66.63 to 56.84 GiB**. All 418 coding tokens matched. [Peak memory](docs/m5-maximized/benchmarks.md#peak-memory-on-the-256k-coding-fixture) |
+| Skip unused final-layer work at 256K | Coding prefill rose from **1,164.53 to 1,282.60 tok/s**. All 418 tokens matched. [Matched 256K runs](docs/m5-maximized/benchmarks.md#final-layer-prefill-at-256k) |
+| Fuse controller inputs and reuse prompt buffers | An earlier comparison reached **1,587.15 tok/s** on 98,303-token retrieval and **1,571.80 tok/s** on 131,097-token structured output, gains of 10.1% and 17.0%. [Earlier runs](docs/m5-maximized/benchmarks.md#prefill-between-80k-and-256k) |
 
 ## What ships
 

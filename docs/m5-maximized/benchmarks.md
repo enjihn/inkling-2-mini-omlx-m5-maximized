@@ -106,3 +106,20 @@ A separate test started the same 262,144-token request in each profile. At cache
 | 196,608 | 262,143 | 65,535 | 888.72 tok/s |
 
 Each row divides the tokens processed by the total scheduler time for 32 consecutive chunks. The last prompt token starts decode. The server reported **1,238.70 tok/s** for the complete prefill. Earlier full-request results reached 1,587.15 tok/s on a 98,303-token retrieval prompt and 1,571.80 tok/s on a 131,097-token structured-output prompt. [Full run and segment timings](prefill-reclaim-256k.json)
+
+## Final-layer prefill from 81,921 to 262,144 tokens
+
+On eligible fresh DFlash2 text requests, the server stores the final layer’s keys and values and skips the rest of that layer on interior full chunks. It runs ordinary full chunks before the draft needs the final layer’s output. The previous default used this path at exactly 262,144 tokens. The new default extends it down to 81,921 tokens.
+
+| Task | Actual prompt | Previous prefill | New prefill | Previous completion | New completion |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Parcel retrieval | 98,303 tokens | 1,623.69 tok/s | 1,671.05 tok/s | 64.48 s | 63.42 s |
+| Structured output | 131,097 tokens | 1,328.74 tok/s | 1,381.02 tok/s | 106.67 s | 103.16 s |
+
+Each profile completed each task once and passed its correctness checks. The previous default ran first on retrieval. The new default ran first on structured output. The same 40-core M5 Max with 128 GB used the official target, DFlash2, effort 0.99, temperature 1.0 and seed 20261205. Each request started with an empty prompt cache.
+
+The new default skipped final-layer work on 45 and 62 chunks, respectively. Both profiles generated the same 155 retrieval tokens and 331 structured-output tokens. Prefill improved 2.9% and 3.9% within these pairs. Rates varied across sessions. Earlier tests recorded 1,587.15 and 1,571.80 tok/s on the same two prompts. Those earlier rates belong to a separate comparison. [Earlier tests](#prefill-between-80k-and-256k)
+
+Peak sampled server memory rose from 52.78 to 54.99 GiB on retrieval and fell from 48.43 to 48.28 GiB on structured output.
+
+A separate replay of the 98,303-token prompt compared the two implementations after cache repair. The key, value and convolution state matched at all 48 layer visits. The four draft inputs over the 2,047-row capture window, the first decode input’s four captured states and its target logits also matched. [Timings and state replay](terminal-prefill-range.json)

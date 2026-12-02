@@ -255,7 +255,7 @@ if __name__ == "__main__":
     parser.add_argument("--no-fused-controller-inputs", dest="fused_controller_inputs", action="store_false",
                         help="Disable fused controller inputs and use the previous prefill profile.")
     parser.add_argument("--terminal-kv-only-256k", action=argparse.BooleanOptionalAction,
-                        help="Skip unused final-layer work on fresh 262,144-token prompts in the standard DFlash2 profile.")
+                        help="Skip unused final-layer work on eligible fresh text prompts from 81,921 through 262,144 tokens with standard DFlash2.")
     parser.add_argument("--terminal-kv-only-64k", action="store_true",
                         help="Test a shorter final-layer prefill on fresh 65,536-token prompts with standard DFlash2.")
     parser.add_argument("--scoped-metal-prefill", action="store_true",

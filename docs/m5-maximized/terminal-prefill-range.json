@@ -1,0 +1,96 @@
+{
+  "base_commit": "5fbe1d8f76fc224cbc063cdff54282f12cfb81c3",
+  "hardware": "40-core M5 Max, 128 GB unified memory",
+  "target": "Official Inkling 2 Mini",
+  "draft": "DFlash2",
+  "sampling": {
+    "reasoning_effort": 0.99,
+    "temperature": 1.0,
+    "seed": 20261205
+  },
+  "eligible_input_tokens": [
+    81921,
+    262144
+  ],
+  "conditions": "One complete cold request per profile and task. Listed in run order. All four responses stopped normally and passed the task checks.",
+  "timing": [
+    {
+      "task": "retrieval",
+      "profile": "previous",
+      "prompt_tokens": 98303,
+      "prompt_sha256": "ca108ed17d25532b24cfe801104ff31e1e5f481cfc5a96bb11c8995bd3cf8cea",
+      "generated_tokens": 155,
+      "generated_ids_sha256": "b0c42c02fab43ad3fa6d5f636a34c7f0bb67925c7235f2f60e40d722ae3a464d",
+      "skipped_full_chunks": 0,
+      "prompt_tokens_per_second": 1623.69,
+      "generated_tokens_per_second": 65.51,
+      "first_token_seconds": 62.441,
+      "completion_seconds": 64.477,
+      "sampled_peak_server_bytes": 56676336080
+    },
+    {
+      "task": "retrieval",
+      "profile": "range_extension",
+      "prompt_tokens": 98303,
+      "prompt_sha256": "ca108ed17d25532b24cfe801104ff31e1e5f481cfc5a96bb11c8995bd3cf8cea",
+      "generated_tokens": 155,
+      "generated_ids_sha256": "b0c42c02fab43ad3fa6d5f636a34c7f0bb67925c7235f2f60e40d722ae3a464d",
+      "skipped_full_chunks": 45,
+      "prompt_tokens_per_second": 1671.05,
+      "generated_tokens_per_second": 68.52,
+      "first_token_seconds": 61.458,
+      "completion_seconds": 63.421,
+      "sampled_peak_server_bytes": 59048313896
+    },
+    {
+      "task": "structured",
+      "profile": "range_extension",
+      "prompt_tokens": 131097,
+      "prompt_sha256": "806c20b16523f01332b4377de9e47fa44b1f58f7695a21b318572f53fdb6dcac",
+      "generated_tokens": 331,
+      "generated_ids_sha256": "4d999ab960b3ec568be288d237fe9547b8f0631941770d4759c8814f725cabaf",
+      "skipped_full_chunks": 62,
+      "prompt_tokens_per_second": 1381.02,
+      "generated_tokens_per_second": 56.17,
+      "first_token_seconds": 97.549,
+      "completion_seconds": 103.155,
+      "sampled_peak_server_bytes": 51843335592
+    },
+    {
+      "task": "structured",
+      "profile": "previous",
+      "prompt_tokens": 131097,
+      "prompt_sha256": "806c20b16523f01332b4377de9e47fa44b1f58f7695a21b318572f53fdb6dcac",
+      "generated_tokens": 331,
+      "generated_ids_sha256": "4d999ab960b3ec568be288d237fe9547b8f0631941770d4759c8814f725cabaf",
+      "skipped_full_chunks": 0,
+      "prompt_tokens_per_second": 1328.74,
+      "generated_tokens_per_second": 57.15,
+      "first_token_seconds": 101.148,
+      "completion_seconds": 106.668,
+      "sampled_peak_server_bytes": 51998245856
+    }
+  ],
+  "state_replay": {
+    "prompt_tokens": 98303,
+    "checked_repair_cache_tokens": 94208,
+    "matched_visits": 48,
+    "draft_window_rows": 2047,
+    "window_segments": [
+      1,
+      2046
+    ],
+    "first_decode_capture_visits": [
+      5,
+      23,
+      41,
+      48
+    ],
+    "first_decode_logits_match": true,
+    "matching_record_hashes": {
+      "repair_record_sha256": "9c6e4dbaea1be301f641486617aa3693bf9cb15ebf3ae97ddbeaaf2133a0c144",
+      "window_record_sha256": "a7c41f58e2df8c8a46abc047b266a6677b779a587900790d131a96a1b363c265",
+      "seed_record_sha256": "d819d410a2056987b40364c6bd36201d7e378997edf82df8e342b1f3e37486ca"
+    }
+  }
+}

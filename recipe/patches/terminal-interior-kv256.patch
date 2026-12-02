@@ -6,7 +6,7 @@
 -            n_tokens == 65536 and len(request.prompt_token_ids) == n_tokens and use_terminal
 +            # Leave ordinary terminal prefill off. Full chunks after the skip
 +            # restore the convolution state using the released global kernel.
-+            n_tokens == 262144 and len(request.prompt_token_ids) == n_tokens
++            81920 < n_tokens <= 262144 and len(request.prompt_token_ids) == n_tokens
              and existing_cache is None and base_size == 0 and vlm_embeds is None
              and not request.vlm_extra_keys_for_cache and request.specprefill_indices is None
 @@ -5077,6 +5077,8 @@
@@ -14,7 +14,7 @@
                  and self._memory_limit_bytes > 0
                  and n_to_process == prefill_step_size == 2048
 +                # The 2,047-row draft capture needs different workspace sizes.
-+                and not (private_terminal and input_arr.shape[1] == 2047)
++                and not (n_tokens == 262144 and private_terminal and input_arr.shape[1] == 2047)
                  and (retain_prefill_pool or keep_long_pool or _trace_processed_before % 4096 == 0)
                  and self._current_usage_bytes() + mx.get_cache_memory() < self._memory_limit_bytes
              )
