@@ -1,0 +1,117 @@
+--- a/omlx/patches/inkling2/kernels.py
++++ b/omlx/patches/inkling2/kernels.py
+@@ -869,6 +869,14 @@
+     """
+     b, length = q.shape[0], q.shape[2]
+     if b == 1 and length == 1 and left_padding is None:
++        if (not window and keep_fourth is None and 131072 <= k.shape[2] <= 270848
++                and q.shape == (1, 24, 1, 128)
++                and k.shape == v.shape and k.shape[0:2] == (1, 8) and k.shape[3] == 128
++                and rel.shape == (1, 1, 24, 1024) and sink.shape == (1, 1, 24)
++                and q.dtype == k.dtype == v.dtype == mx.bfloat16
++                and os.environ.get("INKLING_DIRECT_ATTENTION_MERGE") == "1"
++                and supports_shared_global_verify()):
++            return shared_global_attention(q, k, v, rel, sink, scale, two_bank=True)
+         return _decode_attention(q, k, v, rel, sink, scale, window)
+     if verify_row_attention and b == 1 and 1 < length <= 8 and left_padding is None:
+         keys = k.shape[2]
+@@ -890,6 +898,12 @@
+                 keep_fourth is not None and length == 4 and pipelined_global_verify
+                 and (pipeline_four_rows or keys >= 65536)
+             )
++            if (not short_pipeline and not pipeline_four_rows
++                    and length == 4 and keep_fourth is None and 131072 <= keys <= 270848
++                    and k.shape == v.shape and k.shape[0] == 1 and k.shape[3] == 128
++                    and rel.shape == (1, 4, 24, 1024) and sink.shape == (1, 4, 24)
++                    and os.environ.get("INKLING_DIRECT_ATTENTION_MERGE") == "1"):
++                return shared_global_attention(q, k, v, rel, sink, scale, two_bank=True)
+             return shared_global_attention(
+                 q, k, v, rel, sink, scale,
+                 pipeline_scores=short_pipeline or pipeline_four_rows,
+--- a/omlx/patches/inkling2/global_attention.py
++++ b/omlx/patches/inkling2/global_attention.py
+@@ -228,11 +228,61 @@
+     )
+ 
+ 
+-@lru_cache(maxsize=3)
+-def _partial_kernel(pipelined, masked=False):
++_TWO_BANK_PREFIX = r"""
++    threadgroup bfloat4 group_keys[2][6 * 32];
++    threadgroup bfloat4 group_values[2][6 * 32];
++    const uint local_head = simdgroup_index_in_threadgroup;
++    if (pos + 5 * 64 < unbiased_end) {
++        #pragma unroll
++        for (uint off = 0; off < 6; off += 3) {
++            const uint s = off + local_head;
++            group_keys[0][s * 32 + lane] = packed_k[(pos + s * 64) * stride_k];
++            group_values[0][s * 32 + lane] = packed_v[(pos + s * 64) * stride_v];
++        }
++        threadgroup_barrier(mem_flags::mem_threadgroup);
++        uint bank = 0;
++        while (true) {
++            const bool has_next = pos + 11 * 64 < unbiased_end;
++            if (has_next) {
++                #pragma unroll
++                for (uint off = 0; off < 6; off += 3) {
++                    const uint s = off + local_head;
++                    const uint read_pos = pos + (6 + s) * 64;
++                    group_keys[bank ^ 1][s * 32 + lane] = packed_k[read_pos * stride_k];
++                    group_values[bank ^ 1][s * 32 + lane] = packed_v[read_pos * stride_v];
++                }
++            }
++            #pragma unroll
++            for (uint slot = 0; slot < 6; ++slot) {
++                const float4 key = float4(group_keys[bank][slot * 32 + lane]);
++                const float4 value = float4(group_values[bank][slot * 32 + lane]);
++                #pragma unroll
++                for (uint row = 0; row < ROWS; ++row) {
++                    update_attention(query[row], key, value, 0.0f, maximum[row], sum_exp[row], output[row]);
++                }
++            }
++            pos += 6 * 64;
++            if (!has_next) break;
++            threadgroup_barrier(mem_flags::mem_threadgroup);
++            bank ^= 1;
++        }
++    }
++""".lstrip("\n")
++
++
++@lru_cache(maxsize=4)
++def _partial_kernel(pipelined, masked=False, two_bank=False):
+     source = _PARTIAL_SOURCE
+     name = "inkling_global_shared_prefix_verify"
+     inputs = ["q", "k", "v", "rel", "sink", "scale"]
++    if two_bank:
++        if pipelined or masked:
++            raise ValueError("Two-bank attention requires unmasked, nonpipelined input")
++        remaining = "    for (; pos < unbiased_end; pos += 64) {"
++        if source.count(remaining) != 1:
++            raise RuntimeError("Unexpected shared attention source")
++        source = source.replace(remaining, _TWO_BANK_PREFIX + remaining)
++        name = "inkling_global_two_bank_verify"
+     if pipelined:
+         remaining = "    for (; pos < unbiased_end; pos += 64) {"
+         source = source.replace(remaining, _SCORE_PIPELINE + remaining)
+@@ -248,16 +298,18 @@
+     )
+ 
+ 
+-def shared_global_attention(q, k, v, rel, sink, scale, *, pipeline_scores=False, keep_fourth=None):
++def shared_global_attention(q, k, v, rel, sink, scale, *, pipeline_scores=False, keep_fourth=None, two_bank=False):
+     """Apply the original 64-part singleton reduction to each causal row."""
+     _, heads, rows, dim = q.shape
+     partial_shape = (heads, rows, 64)
+     inputs = [q, k, v, rel.astype(q.dtype), sink.astype(q.dtype), mx.array(scale, dtype=mx.float32)]
++    if two_bank and (pipeline_scores or keep_fourth is not None):
++        raise ValueError("Two-bank attention requires unmasked, nonpipelined input")
+     if keep_fourth is not None:
+         inputs.append(keep_fourth)
+         partial = _partial_kernel(pipeline_scores, True)
+     else:
+-        partial = _partial_kernel(pipeline_scores)
++        partial = _partial_kernel(pipeline_scores, two_bank=two_bank)
+     parts = partial(
+         inputs=inputs,
+         template=[("ROWS", rows), ("REL", rel.shape[-1])],

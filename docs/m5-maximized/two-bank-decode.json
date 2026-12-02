@@ -1,0 +1,446 @@
+{
+  "baseline_commit": "82fe5dce46f910869ce19a413a254100c7a53699",
+  "device": "40-core Apple M5 Max, 128 GB",
+  "weights": "official target checkpoint, native mixed precision",
+  "draft": "DFlash2",
+  "request": "262144-token coding task",
+  "reasoning_effort": 0.99,
+  "sampling": {
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "top_k": 0,
+    "min_p": 0.0,
+    "repetition_penalty": 1.0
+  },
+  "seed": 20261205,
+  "external_power": true,
+  "concurrency": 1,
+  "cache": "zero cached prompt tokens",
+  "launch": "Fresh process per arm with unrelated short warmup; candidate then control. Candidate kernel selected during decode at eligible 262145\u2013262656 keys.",
+  "same_418_output_ids": true,
+  "correct_and_normal_finish": true,
+  "cold_request_results": {
+    "control": {
+      "tokens": 418,
+      "sha256": "0f01b6ae4b466aaed13f8c327965f3bd5991abb5916516338d3b5d5bc344b62b",
+      "prompt_sha256": "56cb01af41ec56d55a3e1704eef2dfa6d6eb5ed6b3f03c4e4f23ce475a4bf4ab",
+      "prefill": 1292.66,
+      "decode": 47.23,
+      "wall_s": 211.87783779099118,
+      "ttft_s": 203.17476029100362,
+      "process_peak_bytes": 61556900208,
+      "sampled_peak_bytes": 61556801904,
+      "cycles": 126,
+      "accepted_drafts": 266,
+      "attempted_drafts": 317,
+      "input_tokens": 262144,
+      "cached_tokens": 0,
+      "decode_ms": 8850.0,
+      "prefill_ms": 202790.0
+    },
+    "candidate": {
+      "tokens": 418,
+      "sha256": "0f01b6ae4b466aaed13f8c327965f3bd5991abb5916516338d3b5d5bc344b62b",
+      "prompt_sha256": "56cb01af41ec56d55a3e1704eef2dfa6d6eb5ed6b3f03c4e4f23ce475a4bf4ab",
+      "prefill": 1287.09,
+      "decode": 50.14,
+      "wall_s": 212.23920562496642,
+      "ttft_s": 204.02052504196763,
+      "process_peak_bytes": 61239197992,
+      "sampled_peak_bytes": 58204766504,
+      "cycles": 126,
+      "accepted_drafts": 266,
+      "attempted_drafts": 317,
+      "input_tokens": 262144,
+      "cached_tokens": 0,
+      "decode_ms": 8340.0,
+      "prefill_ms": 203670.0
+    }
+  },
+  "synthetic_kernel_screen": {
+    "description": "Synthetic native-layout BF16 operands, one global-attention visit, ten paired measurements per shape. One-row control uses native MLX SDPA. Four-row control uses the released verification kernel.",
+    "shapes": [
+      {
+        "keys": 131072,
+        "rows": 4,
+        "bf16_output_values": 12288,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 2.1069375,
+          "candidate": 1.753688
+        },
+        "wins": 10
+      },
+      {
+        "keys": 131072,
+        "rows": 1,
+        "bf16_output_values": 3072,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 1.951063,
+          "candidate": 1.6482295
+        },
+        "wins": 6
+      },
+      {
+        "keys": 131073,
+        "rows": 4,
+        "bf16_output_values": 12288,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 2.047292,
+          "candidate": 1.745562
+        },
+        "wins": 10
+      },
+      {
+        "keys": 131073,
+        "rows": 1,
+        "bf16_output_values": 3072,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 1.5315625000000002,
+          "candidate": 1.2438335
+        },
+        "wins": 10
+      },
+      {
+        "keys": 196608,
+        "rows": 4,
+        "bf16_output_values": 12288,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 2.9695625,
+          "candidate": 2.481625
+        },
+        "wins": 10
+      },
+      {
+        "keys": 196608,
+        "rows": 1,
+        "bf16_output_values": 3072,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 2.7309165,
+          "candidate": 1.7479375
+        },
+        "wins": 10
+      },
+      {
+        "keys": 262144,
+        "rows": 4,
+        "bf16_output_values": 12288,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 3.9255835,
+          "candidate": 3.2421670000000002
+        },
+        "wins": 9
+      },
+      {
+        "keys": 262144,
+        "rows": 1,
+        "bf16_output_values": 3072,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 3.7343330000000003,
+          "candidate": 2.2606875
+        },
+        "wins": 10
+      },
+      {
+        "keys": 262147,
+        "rows": 4,
+        "bf16_output_values": 12288,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 3.9704170000000003,
+          "candidate": 3.2349170000000003
+        },
+        "wins": 10
+      },
+      {
+        "keys": 262147,
+        "rows": 1,
+        "bf16_output_values": 3072,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 3.4236665,
+          "candidate": 2.2855415
+        },
+        "wins": 10
+      },
+      {
+        "keys": 262523,
+        "rows": 4,
+        "bf16_output_values": 12288,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 3.9476044999999997,
+          "candidate": 3.218417
+        },
+        "wins": 10
+      },
+      {
+        "keys": 262523,
+        "rows": 1,
+        "bf16_output_values": 3072,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 3.601438,
+          "candidate": 2.2561454999999997
+        },
+        "wins": 10
+      },
+      {
+        "keys": 270847,
+        "rows": 4,
+        "bf16_output_values": 12288,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 4.0890205,
+          "candidate": 3.3238335
+        },
+        "wins": 10
+      },
+      {
+        "keys": 270847,
+        "rows": 1,
+        "bf16_output_values": 3072,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 3.7802499999999997,
+          "candidate": 2.2946665
+        },
+        "wins": 10
+      },
+      {
+        "keys": 270848,
+        "rows": 4,
+        "bf16_output_values": 12288,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 4.0888124999999995,
+          "candidate": 3.408146
+        },
+        "wins": 10
+      },
+      {
+        "keys": 270848,
+        "rows": 1,
+        "bf16_output_values": 3072,
+        "mismatches": {
+          "bf16_partials": 0,
+          "fp32_sums": 0,
+          "fp32_maxes": 0,
+          "released_output": 0
+        },
+        "median_ms": {
+          "control": 3.577292,
+          "candidate": 2.3777705
+        },
+        "wins": 10
+      }
+    ]
+  },
+  "prior_cycle_profile": {
+    "scope": "Separate instrumented request on the baseline; 15 selected ordinary cycles, with synchronization. CPU time is calling-thread time; GPU interval is union of command-buffer intervals, which may overlap.",
+    "per_phase_median": {
+      "prior_drain": {
+        "wall_ms": 3.281291,
+        "calling_thread_ms": 0.092708,
+        "gpu_interval_ms": 0.002500019036233425,
+        "buffers": 2
+      },
+      "target": {
+        "wall_ms": 65.957958,
+        "calling_thread_ms": 10.416333,
+        "gpu_interval_ms": 61.90925004193559,
+        "buffers": 25
+      },
+      "target_sampler": {
+        "wall_ms": 0.878792,
+        "calling_thread_ms": 0.376709,
+        "gpu_interval_ms": 0.2699583419598639,
+        "buffers": 2
+      },
+      "next_draft": {
+        "wall_ms": 5.472583,
+        "calling_thread_ms": 1.29075,
+        "gpu_interval_ms": 4.181041673291475,
+        "buffers": 3
+      },
+      "host_and_rollback": {
+        "wall_ms": 0.677459,
+        "calling_thread_ms": 0.504416,
+        "gpu_interval_ms": 0.0022916938178241253,
+        "buffers": 2
+      }
+    },
+    "sampled_wall_median_ms": 76.31837500957772,
+    "unfenced_wall_median_ms": 65.88104198453948
+  },
+  "limitations": [
+    "One cold completed response per arm, in one order.",
+    "The candidate did not select the new kernel during cold prefill.",
+    "Instrumented phase timings alter overlap and do not represent production throughput.",
+    "Synthetic kernel checks cover the stated shapes and operands."
+  ],
+  "dispatch": "Standard DFlash2 target decode, one or four query rows, 131072 through 270848 keys.",
+  "same_prefix_coding": {
+    "method": "Scratch instrumentation preserved one immutable pre-decode prefix and selected the kernel at request admission. All measured requests used the normal target and sampler. The two warmup requests were excluded. Each arm had two measured requests. Decode is pooled output tokens per generation second.",
+    "cached_tokens_per_request": 262143,
+    "identical_ids_per_request": 418,
+    "request_order": [
+      "control",
+      "candidate",
+      "candidate",
+      "control"
+    ],
+    "pooled_decode_tok_s": {
+      "control": 47.41917186613727,
+      "candidate": 51.25689760882893
+    },
+    "decode_gain_percent": 8.093194359288747,
+    "mean_correct_completion_s": {
+      "control": 9.745540166506544,
+      "candidate": 9.043339082971215
+    },
+    "runs": [
+      {
+        "arm": "control",
+        "time_s": 8.61,
+        "decode": 48.57,
+        "cached_tokens": 262143,
+        "ttft_s": 1.0611008330015466,
+        "completed_s": 9.528689040977042,
+        "output_tokens": 418,
+        "sha256": "0f01b6ae4b466aaed13f8c327965f3bd5991abb5916516338d3b5d5bc344b62b"
+      },
+      {
+        "arm": "candidate",
+        "time_s": 8.09,
+        "decode": 51.67,
+        "cached_tokens": 262143,
+        "ttft_s": 1.0180460829869844,
+        "completed_s": 8.981306665984448,
+        "output_tokens": 418,
+        "sha256": "0f01b6ae4b466aaed13f8c327965f3bd5991abb5916516338d3b5d5bc344b62b"
+      },
+      {
+        "arm": "candidate",
+        "time_s": 8.22,
+        "decode": 50.85,
+        "cached_tokens": 262143,
+        "ttft_s": 1.0115407079574652,
+        "completed_s": 9.105371499957982,
+        "output_tokens": 418,
+        "sha256": "0f01b6ae4b466aaed13f8c327965f3bd5991abb5916516338d3b5d5bc344b62b"
+      },
+      {
+        "arm": "control",
+        "time_s": 9.02,
+        "decode": 46.33,
+        "cached_tokens": 262143,
+        "ttft_s": 1.0792219589930028,
+        "completed_s": 9.962391292036045,
+        "output_tokens": 418,
+        "sha256": "0f01b6ae4b466aaed13f8c327965f3bd5991abb5916516338d3b5d5bc344b62b"
+      }
+    ]
+  },
+  "target_revision": "ed40e7da625f594fc9c4990f5f66be24873c22d7",
+  "draft_revision": "4f9088ea66c21f2b99ed657d1941c306b03e84d2",
+  "packaged_retrieval": {
+    "prompt_sha256": "1bfdf1f2a6d9f66aa2acf1d15f5cbfcc2e20fdc2690f527dda05b101effb7f7c",
+    "output_sha256": "9b2e242d4716d09795bc67faee21fcc3cdb378da1275e50383f6883c5121b5ed",
+    "matched_ids": 288,
+    "correct": true,
+    "finish": "stop",
+    "reasoning_effort": 0.99,
+    "cache_hits": 0,
+    "prompt_tokens": 262144,
+    "prefill": 1310.23,
+    "decode": 46.25,
+    "seconds": 206.53274420800153,
+    "ttft": 200.44672891602386,
+    "wrapper_sha256": "00f68a15a6883f6ba1b14bdf00a0d55b62032cd194286f8b27c26bcd457bce2b",
+    "launcher_sha256": "8b61594d81fd81b2df73580f5f939a43892abcefc82f320e056ea396757b6611",
+    "task": "Independent cold parcel retrieval through the packaged default. No same-session control for this task."
+  }
+}

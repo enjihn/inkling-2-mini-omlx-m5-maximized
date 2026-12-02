@@ -54,6 +54,26 @@ The standard DFlash2 profile skips unused final-layer work on eligible full chun
 
 The default profile includes fused controller inputs. Use `--no-fused-controller-inputs` for a comparison with that optimization disabled. Use `./recipe/serve --help` for the rest of the options. [Kernel behavior](implementation.md)
 
+## Two-bank decode attention
+
+The standard DFlash2 profile uses two-bank global attention for target decode with one or four query rows and 131,072 through 270,848 keys. To select the previous decode path, restart the server with the command below.
+
+```sh
+./recipe/serve --no-two-bank-global-decode
+```
+
+The measured cold prefill followed the existing path. On one 256K coding request per setting, the two-bank profile decoded faster and finished the full answer slightly later. [Test conditions and results](benchmarks.md#two-bank-global-decode-attention-at-256k)
+
+To repeat the two cold runs, start each server in a fresh session and use the same coding fixture. Run the candidate first and the previous path second. Wait for each request to finish before stopping its server.
+
+```sh
+python3 docs/m5-maximized/fixture.py coding > /tmp/inkling-256k-coding.json
+curl -fsSN http://127.0.0.1:18082/v1/chat/completions \
+  -H 'Content-Type: application/json' --data-binary @/tmp/inkling-256k-coding.json
+```
+
+The fixture sets effort 0.99, temperature 1.0, and seed 20261205. Run a short unrelated request after each server starts, then send the fixture once. The recorded comparison counted 262,144 rendered input tokens and all 418 generated tokens.
+
 ## Last-prompt RAM snapshot
 
 Start the standard DFlash2 profile with the optional snapshot cache.

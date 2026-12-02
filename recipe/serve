@@ -5,4 +5,4 @@ root=$(CDPATH= cd -P "$(dirname "$0")/.." && pwd)
 exec python3.13 "$root/serve_native_recipe.py" \
   --auto-profile --tiled-prefill-kv --fused-prefill-controller \
   --weighted-prefill-gate --verify-all-three --extended-draft-history \
-  --terminal-prefill-experts --fused-controller-inputs --terminal-kv-only-256k --default-dflash2 "$@"
+  --terminal-prefill-experts --fused-controller-inputs --terminal-kv-only-256k --default-dflash2 --two-bank-global-decode "$@"

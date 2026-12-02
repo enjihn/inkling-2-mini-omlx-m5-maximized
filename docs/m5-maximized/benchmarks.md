@@ -153,3 +153,26 @@ The optional `--last-prompt-cache` mode keeps the last prompt endpoint and an ea
 The snapshot run began with an empty cache. The independent reference ran the identical followup on a fresh server. Both returned the expected seals and all 85 generated token IDs matched. The paged RAM and disk results came from separate sessions. The RAM cache held 29.23 GiB, including warmup entries. Its test experienced system swap and memory pressure.
 
 The snapshot server reached a cumulative process high-water mark of 57.41 GiB across the cold prompt and followup. The paged RAM server reached 88.89 GiB across its session. These high-water figures are distinct from sampled process peaks. The corrected 4K suite also checked matching repeats, followups, an earlier boundary, and changed prefixes against fresh output. These tests cover the measured requests and seed. [Measurements](last-prompt-cache.json)
+
+## Two-bank global decode attention at 256K
+
+One uncached 262,144-token coding request ran on each profile. The M5 Max had 40 GPU cores and 128 GB of unified memory. Both runs used the official target weights, DFlash2, maximum reasoning effort, temperature 1.0, and the same seed. Each used a fresh server and an unrelated short warmup. The candidate ran first.
+
+| Measure | Control | Candidate |
+| --- | ---: | ---: |
+| Decode | 47.23 tok/s | 50.14 tok/s |
+| Generation time | 8.85 s | 8.34 s |
+| Prefill | 1,292.66 tok/s | 1,287.09 tok/s |
+| First token | 203.17 s | 204.02 s |
+| Complete answer | 211.88 s | 212.24 s |
+| Process high-water | 57.33 GiB | 57.03 GiB |
+
+Both answers passed and all 418 generated token IDs matched. Both used 126 draft cycles and accepted 266 of 317 proposals. The candidate was 6.16% faster during decode in this pair. The full response took 0.36 seconds longer because the prefill and first-token times varied. The new kernel was selected during decode, after the cold prompt.
+
+A separate test restored the same 262,143-token prefix before each request. One server ran the previous and new paths in the order previous, new, new, previous. Each of the four measured requests produced the same 418 tokens and passed the coding checks. The previous path decoded at **47.42 tok/s** and the new path at **51.26 tok/s**, an **8.1%** gain. Mean time to a correct answer fell from **9.75 to 9.04 seconds**. Each rate divides total output tokens by total generation time. A cold request and one unscored cached request warmed both paths first.
+
+On synthetic native-layout tensors, one global-attention visit at 262,147 keys and four rows fell from 3.970 to 3.235 ms. At one row it fell from 3.424 to 2.286 ms. BF16 outputs and partials, FP32 sums, and FP32 maxima matched at all 16 tested shapes. These kernel timings are separate from full-request speed.
+
+A separate baseline profile sampled 15 ordinary DFlash2 cycles with synchronization. Median target-phase wall, calling-thread CPU, and GPU interval times were 65.96, 10.42, and 61.91 ms. The corresponding next-draft times were 5.47, 1.29, and 4.18 ms. CPU and GPU work can overlap within a phase. The timing probe synchronized each sampled phase and slowed those cycles.
+
+The packaged default also passed a separate uncached 262,144-token retrieval task. It read the prompt at 1,310.23 tok/s and decoded at 46.25 tok/s. All 288 generated tokens matched the reference. This retrieval run had no paired control. The coding comparison covers one prompt and seed. [Measured records](two-bank-decode.json)
