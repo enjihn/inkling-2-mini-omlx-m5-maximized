@@ -366,7 +366,7 @@ The warmed global-attention call at 192 rows fell from 87.92 to 22.12 ms on synt
 
 ## Cold prefill at 160K
 
-The default extends this schedule through 163,840 input tokens. The new boundary was measured at exactly 163,840 tokens on one retrieval task. The intervening prompt lengths were not measured in this comparison. The 256K prompt keeps its previous schedule.
+The previous recipe extended this schedule through 163,840 input tokens. The new boundary was measured at exactly 163,840 tokens on one retrieval task. The intervening prompt lengths were not measured in this comparison. The 256K prompt keeps its previous schedule.
 
 Each build ran the task twice, in opposite orders. Each request used a fresh server, a short unrelated warmup, the official target weights, DFlash2 at fixed depth three, effort 0.99, temperature 1.0, top-p 1.0, top-k 0, seed 20261205, and no cached prompt tokens.
 
@@ -380,3 +380,18 @@ Across both pairs, prefill rose from **1,564.33 to 1,596.73 tok/s**, a **2.07%**
 In the first pair, the affected chunks saved 0.50 seconds of model and cache time, while complete prefill saved 2.14 seconds. Other timing differences contributed, so the full gain cannot be attributed to the changed chunks alone. This result covers one task and does not establish the same gain for every prompt. [Individual runs and hashes](prefill-160k.json)
 
 A separate check of the packaged default reached 1,506.42 prefill tok/s and reproduced all 202 tokens. The pooled comparison uses only the four paired runs.
+
+## Cold prefill at 192K
+
+The default extends this schedule through 196,608 input tokens. This comparison measured the new endpoint at exactly 196,608 tokens on one structured-output task. It did not measure each intervening prompt length. The 256K prompt keeps its previous schedule.
+
+Each build ran the task twice, in opposite orders. Each request used a fresh server, a short unrelated warmup, the official target weights, DFlash2 at fixed depth three, effort 0.99, temperature 1.0, top-p 1.0, top-k 0, seed 20261205, and no cached prompt tokens.
+
+| First build in pair | Previous prefill (tok/s) | New prefill (tok/s) | First token saved (s) | Complete response saved (s) | Affected chunk time saved (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous | 1,458.91 | 1,486.73 | 2.51 | 2.36 | 1.53 |
+| New | 1,459.65 | 1,460.99 | 0.10 | 0.09 | 1.80 |
+
+Across both pairs, prefill rose from **1,459.27 to 1,473.77 tok/s**, a **0.99%** increase. These rates divide the combined input tokens by the combined prefill time. All four requests passed, stopped normally, and produced the same 240 token IDs.
+
+The affected 32 chunks improved in both pairs. Complete-response savings varied from 2.36 to 0.09 seconds. This result covers one task and does not establish the same gain for every prompt. [Individual runs and hashes](prefill-192k.json)

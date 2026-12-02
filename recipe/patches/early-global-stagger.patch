@@ -17,7 +17,7 @@
 -                from omlx.prefill_progress import final_global_capture, fresh_short_global_prefill
 +                from omlx.prefill_progress import final_global_capture, fresh_short_global_prefill, fresh_mid_global_prefill
 +                mid_scope = fresh_mid_global_prefill.set(
-+                    65536 <= n_tokens <= 163840 and len(request.prompt_token_ids) == n_tokens
++                    65536 <= n_tokens <= 196608 and len(request.prompt_token_ids) == n_tokens
 +                    and existing_cache is None and base_size == 0 and not request.cached_tokens
 +                    and vlm_embeds is None and not request.vlm_extra_keys_for_cache
 +                    and request.specprefill_indices is None and self.config.max_num_seqs == 1
