@@ -191,6 +191,23 @@ The snapshot run began with an empty cache. The independent reference ran the id
 
 The snapshot server reached a cumulative process high-water mark of 57.41 GiB across the cold prompt and followup. The paged RAM server reached 88.89 GiB across its session. These high-water figures are distinct from sampled process peaks. The corrected 4K suite also checked matching repeats, followups, an earlier boundary, and changed prefixes against fresh output. These tests cover the measured requests and seed. [Measurements](last-prompt-cache.json)
 
+## Repeated requests with the snapshot cache
+
+The server can keep the saved prompt endpoint across exact repeats. It checks the active memory limits before it gives the new request its own cache descriptors. The working request can then update its keys, values and convolution state. When memory is tight, the request can take the cache hit and consume the snapshot.
+
+One server processed these four requests in order. The final request reversed the parcel order in the instruction. The first three answers matched all 223 tokens of their fresh reference. The edited answer matched all 288 tokens of its fresh reference.
+
+| Request | Reused prompt tokens | First token | Complete answer | Peak sampled server memory |
+| --- | ---: | ---: | ---: | ---: |
+| Cold request | 0 | 208.33 s | 212.52 s | 55.23 GiB |
+| First exact repeat | 262,143 | 1.16 s | 5.31 s | 45.94 GiB |
+| Second exact repeat | 262,143 | 1.14 s | 5.51 s | 45.97 GiB |
+| Edited tail | 260,096 | 4.14 s | 10.82 s | 54.79 GiB |
+
+All prompts contained 262,144 tokens. The test used the official weights, effort 0.99, temperature 1.0 and seed 20261205. The process reached its lifetime peak of 56.92 GiB during the cold request. In a separate 256K coding session, the previous selector reused 262,143 tokens on the first exact repeat and zero on the second. [Run records](snapshot-repeat-retention.json)
+
+To repeat the sequence, use the requests in [Reuse after a tail edit](#reuse-after-a-tail-edit). Send the original request three times, then send the edited request. Keep the server running throughout.
+
 ## Reuse after a tail edit
 
 Two 262,144-token prompts differed in four tokens near the end. The change reversed the requested parcel order. The first difference was at token index 262,117, counting from zero. The updated selector restored the matching 260,096-token snapshot and processed the final 2,048 tokens.

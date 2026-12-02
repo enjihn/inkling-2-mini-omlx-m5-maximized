@@ -36,7 +36,7 @@ curl -fsS http://127.0.0.1:18082/v1/chat/completions \
 
 Look for `42` in `choices[0].message.content` and `stop` in `choices[0].finish_reason`. The output limit counts both reasoning and final-answer tokens.
 
-In a 256K retrieval test, `--last-prompt-cache` reused 260,096 tokens after an edit to the final instruction. Time to the first token fell from **213.49 to 3.85 seconds**. All 288 output tokens matched a fresh run. [Tail-edit results](docs/m5-maximized/benchmarks.md#reuse-after-a-tail-edit)
+In a 256K retrieval test, `--last-prompt-cache` reused 260,096 tokens after an edit to the final instruction. Time to the first token fell from **213.49 to 3.85 seconds**. All 288 output tokens matched a fresh run. Two consecutive exact repeats reached their first token in **1.16 and 1.14 seconds** in a separate run. [Tail-edit results](docs/m5-maximized/benchmarks.md#reuse-after-a-tail-edit) · [Repeat timings](docs/m5-maximized/benchmarks.md#repeated-requests-with-the-snapshot-cache)
 
 The optional last-prompt RAM snapshot returned a 256K followup's first token in 4.37 seconds. An independent fresh server took 269.71 seconds on the same followup. All 85 generated tokens matched. Each setting ran once. [Conditions and memory](docs/m5-maximized/benchmarks.md#last-prompt-ram-snapshot) Under memory pressure, a separate 24K followup reached its first token in 1.95 seconds after buffer reclaim, compared with 14.29 seconds without a cache hit. [Conditions](docs/m5-maximized/benchmarks.md#snapshot-reclaim-under-memory-pressure) With the snapshot enabled, matched 24K cold prefill rose from **2,089 to 2,475 tok/s** across two run orders. [Controller results](docs/m5-maximized/benchmarks.md#cold-prefill-with-the-snapshot-cache)
 

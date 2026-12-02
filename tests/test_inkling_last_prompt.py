@@ -5,7 +5,7 @@ import unittest
 import mlx.core as mx
 from mlx_lm.models.cache import ArraysCache, CacheList, KVCache
 
-from recipe.runtime.inkling_last_prompt import LastPrompt
+from recipe.runtime.inkling_last_prompt import LastPrompt, retain_restored_endpoint
 
 
 def request(name, tokens):
@@ -66,6 +66,32 @@ class LastPromptTest(unittest.TestCase):
 
         tokens[15] = 98
         self.assertFalse(self.snapshot.restore(request("earlier_edit", tokens), self.drafter))
+
+    def test_two_exact_repeats_keep_their_own_working_cache(self):
+        scheduler = SimpleNamespace(
+            config=SimpleNamespace(max_num_seqs=1),
+            _prefill_shares_memory=lambda uid: False,
+            _admission_limit_bytes=lambda: 1 << 30,
+            _prefill_peak_target=lambda: 1 << 30,
+            _current_usage_bytes=lambda: 0,
+        )
+        for name in ("first", "second"):
+            repeat = request(name, list(range(24)))
+            repeat.prefill_eviction_retries = repeat.prefill_offload_pauses = 0
+            self.assertTrue(self.snapshot.restore(repeat, self.drafter))
+            self.assertEqual(repeat.cached_tokens, 23)
+            self.assertTrue(retain_restored_endpoint(scheduler, repeat))
+            kv, conv = repeat.prompt_cache[0]
+            self.assertEqual(kv.offset, 23)
+            self.assertEqual(conv.cache[0].item(), 23)
+            self.assertEqual(self.drafter._request_seeds[name][0].tolist(), [[[0], [1], [2], [3]]])
+            token = mx.array([[[[99]]]])
+            kv.update_and_fetch(token, token)
+            conv.cache[0][0] = 99
+            self.drafter._request_seeds[name][0][:] = 99
+        self.assertEqual(self.snapshot.visits[0][0].offset, 23)
+        self.assertEqual(self.snapshot.visits[0][1].cache[0].item(), 23)
+        self.assertEqual(self.snapshot.raw_taps.tolist(), [[[0], [1], [2], [3]]])
 
     def test_exact_repeat_and_changed_prefix(self):
         repeat = request("repeat", list(range(24)))

@@ -103,6 +103,30 @@ class LastPrompt:
         request.remaining_tokens = ids[end:]
         return True
 
+
+def retain_restored_endpoint(scheduler, request):
+    """Fork the working state for an exact repeat if copy-on-write fits."""
+    if (request._inkling_reused_aligned or request.prefill_eviction_retries
+            or request.prefill_offload_pauses or scheduler.config.max_num_seqs != 1
+            or scheduler._prefill_shares_memory(request.request_id)):
+        return False
+    # A single remaining token skips the prefill estimator. Budget the mutable
+    # KV banks and convolution arrays before pinning their previous versions.
+    caps = (scheduler._admission_limit_bytes(), scheduler._prefill_peak_target())
+    limit = min((cap for cap in caps if cap > 0), default=0)
+    if not limit:
+        return False  # No known budget for optional retention. The request still uses the hit.
+    copy_bytes = sum(
+        array.nbytes
+        for kv, conv in request.prompt_cache
+        for array in (kv.keys, kv.values, *conv.cache, conv.left_padding, conv.lengths)
+        if array is not None
+    )
+    if scheduler._current_usage_bytes() + copy_bytes > limit:
+        return False
+    request.prompt_cache = freeze_visits(request.prompt_cache)
+    return True
+
 def eligible_drafter(scheduler, request, drafter):
     """Only the singleton, text-only DFlash2 route owns this cache."""
     if (drafter is None or drafter.kind != "dflash2"

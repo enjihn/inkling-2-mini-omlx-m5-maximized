@@ -1,0 +1,100 @@
+{
+  "base_public": "790fe282e50920987c62e7f062da5816c3f0c475",
+  "workload": "One fresh 262144-token retrieval request, two exact repeats, then a replacement of the final instruction. Single server session, 40-core M5 Max, 128 GB, official target weights, DFlash2 depth three, effort 0.99, temperature 1.0, top_p 1.0, top_k 0, seed 20261205.",
+  "cache": "--last-prompt-cache",
+  "results": {
+    "prime": {
+      "input": 262144,
+      "output": 223,
+      "cached": 0,
+      "sha256": "41b88ac8964cb866f011e809796f2ec24660342d48890f573fdd84f244e9f135",
+      "ids_sha256": "68102369146bccc7f612ce00f7adf3ff4c06ba42af94217c3b84cba86eca5789",
+      "matches_fresh": true,
+      "grade": {
+        "passed": true,
+        "reason": null
+      },
+      "answer": "[730195, 215769, 569467]",
+      "finish": "stop",
+      "max_effort": true,
+      "first_s": 208.3303990830318,
+      "complete_s": 212.51645316701615,
+      "decode_tps": 51.59,
+      "peak_sampled_phys_bytes": 59305427312,
+      "process_lifetime_peak_bytes": 61117710704,
+      "post_request_bytes": 49312645608
+    },
+    "repeat1": {
+      "input": 262144,
+      "output": 223,
+      "cached": 262143,
+      "sha256": "41b88ac8964cb866f011e809796f2ec24660342d48890f573fdd84f244e9f135",
+      "ids_sha256": "68102369146bccc7f612ce00f7adf3ff4c06ba42af94217c3b84cba86eca5789",
+      "matches_fresh": true,
+      "grade": {
+        "passed": true,
+        "reason": null
+      },
+      "answer": "[730195, 215769, 569467]",
+      "finish": "stop",
+      "max_effort": true,
+      "first_s": 1.1625182499992661,
+      "complete_s": 5.307001166045666,
+      "decode_tps": 52.19,
+      "peak_sampled_phys_bytes": 49332437504,
+      "process_lifetime_peak_bytes": 61117710704,
+      "post_request_bytes": 49352983136
+    },
+    "repeat2": {
+      "input": 262144,
+      "output": 223,
+      "cached": 262143,
+      "sha256": "41b88ac8964cb866f011e809796f2ec24660342d48890f573fdd84f244e9f135",
+      "ids_sha256": "68102369146bccc7f612ce00f7adf3ff4c06ba42af94217c3b84cba86eca5789",
+      "matches_fresh": true,
+      "grade": {
+        "passed": true,
+        "reason": null
+      },
+      "answer": "[730195, 215769, 569467]",
+      "finish": "stop",
+      "max_effort": true,
+      "first_s": 1.1365225000190549,
+      "complete_s": 5.508585083007347,
+      "decode_tps": 49.54,
+      "peak_sampled_phys_bytes": 49360798328,
+      "process_lifetime_peak_bytes": 61117710704,
+      "post_request_bytes": 40681210608
+    },
+    "edited": {
+      "input": 262144,
+      "output": 288,
+      "cached": 260096,
+      "sha256": "1bfdf1f2a6d9f66aa2acf1d15f5cbfcc2e20fdc2690f527dda05b101effb7f7c",
+      "ids_sha256": "9b2e242d4716d09795bc67faee21fcc3cdb378da1275e50383f6883c5121b5ed",
+      "matches_fresh": true,
+      "grade": {
+        "passed": true,
+        "reason": null
+      },
+      "answer": "[569467, 215769, 730195]",
+      "finish": "stop",
+      "max_effort": true,
+      "first_s": 4.138791374978609,
+      "complete_s": 10.816332749964204,
+      "decode_tps": 42.32,
+      "peak_sampled_phys_bytes": 58835092328,
+      "process_lifetime_peak_bytes": 61117710704,
+      "post_request_bytes": 47607202736
+    }
+  },
+  "selector": "Exact endpoint hits fork the working cache when the active memory limits allow it. An aligned hit transfers ownership.",
+  "memory": "Sampled per-request server footprint differs from the lifetime high-water mark. The cache, convolution and ring copy estimate on this fixture is 8.16 GiB. This is a capacity check, not measured additional memory.",
+  "previous_behavior": {
+    "workload": "Separate 262144-token coding request, before the retention change. The two served repeats used different decode test arms. This record establishes a hit followed by a miss and cannot be used for a speed comparison.",
+    "successive_cached_tokens": [
+      262143,
+      0
+    ]
+  }
+}

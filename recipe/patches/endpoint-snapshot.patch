@@ -4,7 +4,7 @@
  from .cache.observability import BoundarySnapshotDiagnostics, CacheRateTracker
  from .cache.paged_cache import PagedCacheManager
  from .cache.pooling_delta import compact_pooling_cache_snapshot
-+from inkling_last_prompt import LastPrompt, eligible_drafter
++from inkling_last_prompt import LastPrompt, eligible_drafter, retain_restored_endpoint
 +
  from .cache.prefix_cache import (
      _RESTORE_POOL_FLUSH_BYTES,
@@ -88,7 +88,7 @@
                      and vlm_embeds is None and not boundary_enabled
                  )
                  skip_terminal = (
-@@ -11725,8 +11757,14 @@
+@@ -11725,8 +11757,16 @@
              if not _request_count(request, "memory_requeues"):
                  request.pending_prefix_cache_tokens = request.cached_tokens
          else:
@@ -99,12 +99,14 @@
 +            if saved is not None:
 +                drafter = eligible_drafter(self, request, _block_drafter_for(self.model))
 +                if drafter is not None and saved.restore(request, drafter):
++                    if retain_restored_endpoint(self, request):
++                        self._inkling_last_prompt = saved
 +                    logger.info("Restored final prompt boundary: %d tokens, %d remaining",
 +                                request.cached_tokens, len(request.remaining_tokens))
  
          # Lightning-MTP has a small prompt-history cache separate from the
          # backbone KV restored above.  Bind an exact cache-boundary sidecar (when
-@@ -11838,10 +11876,16 @@
+@@ -11838,10 +11878,16 @@
          # _preflight_memory_check runs after lookup with the final cache state.
          if self.block_aware_cache is None:
              request.remaining_tokens = request.prompt_token_ids
@@ -122,7 +124,7 @@
                      request_id=request.request_id,
                  )
              except Exception:
-@@ -16638,6 +16682,7 @@
+@@ -16638,6 +16684,7 @@
  
      def reset(self) -> None:
          """Reset the scheduler state."""
