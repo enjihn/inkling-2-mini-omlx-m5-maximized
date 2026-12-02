@@ -73,11 +73,14 @@ class LastPrompt:
         self.aligned = earlier
 
     def select(self, request, drafter):
-        if not self.matches(request, drafter):
+        count = len(request.prompt_token_ids)
+        if count <= len(self.tokens):
             return None
-        if len(request.prompt_token_ids) == len(self.tokens) + 1:
+        if count == len(self.tokens) + 1 and self.matches(request, drafter):
             return self
-        return self.aligned
+        if self.aligned is not None and self.aligned.matches(request, drafter):
+            return self.aligned
+        return None
 
     def restore(self, request, drafter):
         boundary = self.select(request, drafter)

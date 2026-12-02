@@ -191,6 +191,44 @@ The snapshot run began with an empty cache. The independent reference ran the id
 
 The snapshot server reached a cumulative process high-water mark of 57.41 GiB across the cold prompt and followup. The paged RAM server reached 88.89 GiB across its session. These high-water figures are distinct from sampled process peaks. The corrected 4K suite also checked matching repeats, followups, an earlier boundary, and changed prefixes against fresh output. These tests cover the measured requests and seed. [Measurements](last-prompt-cache.json)
 
+## Reuse after a tail edit
+
+Two 262,144-token prompts differed in four tokens near the end. The change reversed the requested parcel order. The first difference was at token index 262,117, counting from zero. The updated selector restored the matching 260,096-token snapshot and processed the final 2,048 tokens.
+
+| Request | Recipe | Cached tokens | First token | Complete answer | Sampled peak | Output tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Original | Previous | 0 | 207.03 s | 210.99 s | 56.87 GiB | 223 |
+| Original | Updated | 0 | 205.88 s | 209.91 s | 56.95 GiB | 223 |
+| Edited | Previous | 0 | 213.49 s | 219.72 s | 55.78 GiB | 288 |
+| Edited | Updated | 260,096 | 3.85 s | 10.03 s | 54.48 GiB | 288 |
+
+Each version received the original request and the edited request once, on its own fresh server after an unrelated warmup. Both versions returned the correct parcel seals in the requested order. All 223 original output tokens matched between versions. All 288 edited output tokens also matched a separate fresh reference.
+
+The test used one 40-core M5 Max with 128 GB, the official target weights, DFlash2 depth three, reasoning effort 0.99, temperature 1.0 and seed 20261205. The table reports elapsed client time and peak sampled server memory. [Settings and measurements](snapshot-tail-edit.json)
+
+### Repeat the tail edit
+
+Start the server with `--last-prompt-cache`. Run these commands from the repository root. Send both requests to the same server in the order shown.
+
+```sh
+python3 docs/m5-maximized/fixture.py retrieval > /tmp/inkling-edited.json
+python3 - <<'PYTHON'
+import json
+from pathlib import Path
+
+request = json.loads(Path('/tmp/inkling-edited.json').read_text())
+message = request['messages'][0]
+order = '0341, 2713 and 8420'
+assert message['content'].count(order) == 1
+message['content'] = message['content'].replace(order, '8420, 2713 and 0341')
+Path('/tmp/inkling-original.json').write_text(json.dumps(request))
+PYTHON
+curl -fsSN http://127.0.0.1:18082/v1/chat/completions \
+  -H 'Content-Type: application/json' --data-binary @/tmp/inkling-original.json
+curl -fsSN http://127.0.0.1:18082/v1/chat/completions \
+  -H 'Content-Type: application/json' --data-binary @/tmp/inkling-edited.json
+```
+
 ## Cold prefill with the snapshot cache
 
 With `--last-prompt-cache`, eligible fresh DFlash2 prompts from 16,386 through 81,920 tokens use fused controller inputs on full 2,048-token chunks. This keeps the published target weights and controller precision.

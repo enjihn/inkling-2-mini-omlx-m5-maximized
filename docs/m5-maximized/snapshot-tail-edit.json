@@ -1,0 +1,133 @@
+{
+  "title": "Reuse an aligned prompt boundary after a tail edit",
+  "base_revision": "35a57cbfe1dde1beede391503b334493a9d8c820",
+  "scope": "Optional last-prompt RAM snapshot on a single text request. Same-length edited prompt after one completed prime request.",
+  "fixture": {
+    "public_commit": "35a57cbfe1dde1beede391503b334493a9d8c820",
+    "prime_tokens": 262144,
+    "edited_tokens": 262144,
+    "identical_prefix_tokens": 262117,
+    "different_positions": [
+      262117,
+      262118,
+      262125,
+      262126
+    ],
+    "boundary": 260096,
+    "endpoint": 262143,
+    "prime_prompt_sha256": "41b88ac8964cb866f011e809796f2ec24660342d48890f573fdd84f244e9f135",
+    "edited_prompt_sha256": "1bfdf1f2a6d9f66aa2acf1d15f5cbfcc2e20fdc2690f527dda05b101effb7f7c",
+    "prime_expected": [
+      730195,
+      215769,
+      569467
+    ],
+    "edited_expected": [
+      569467,
+      215769,
+      730195
+    ],
+    "archived_edited_output_ids": 288,
+    "official_draft_window": 2048
+  },
+  "settings": {
+    "device": "40-core M5 Max, 128 GB",
+    "target": "official native target weights",
+    "draft": "DFlash2 depth 3",
+    "concurrency": 1,
+    "reasoning_effort": 0.99,
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "top_k": 0,
+    "seed": 20261205
+  },
+  "method": "One fresh server per arm and a short unrelated warmup. Prime with one retrieval prompt, then send the edited replacement prompt to the same server. Earlier version and candidate each ran once. Client elapsed times and per-request sampled process peaks are reported. The edited answer also matches the previously recorded 288 token fresh reference.",
+  "selector_tests": "Six CPU selector tests passed. Exact output IDs match for both prime and edited requests.",
+  "runs": {
+    "release": {
+      "prime": {
+        "input": 262144,
+        "cached": 0,
+        "prefill_tps": 1268.57,
+        "decode_tps": 54.37,
+        "ttft_s": 207.0292303750175,
+        "complete_s": 210.9941812499892,
+        "output": 223,
+        "ids_sha256": "68102369146bccc7f612ce00f7adf3ff4c06ba42af94217c3b84cba86eca5789",
+        "answer": "[730195, 215769, 569467]",
+        "expected": [
+          730195,
+          215769,
+          569467
+        ],
+        "correct": true,
+        "finish": "stop",
+        "explicit_effort": true,
+        "peak_sampled_phys_bytes": 61058662720
+      },
+      "edited": {
+        "input": 262144,
+        "cached": 0,
+        "prefill_tps": 1230.09,
+        "decode_tps": 45.29,
+        "ttft_s": 213.49336000002222,
+        "complete_s": 219.71944479102967,
+        "output": 288,
+        "ids_sha256": "9b2e242d4716d09795bc67faee21fcc3cdb378da1275e50383f6883c5121b5ed",
+        "answer": "[569467, 215769, 730195]",
+        "expected": [
+          569467,
+          215769,
+          730195
+        ],
+        "correct": true,
+        "finish": "stop",
+        "explicit_effort": true,
+        "peak_sampled_phys_bytes": 59896873544
+      }
+    },
+    "candidate": {
+      "prime": {
+        "input": 262144,
+        "cached": 0,
+        "prefill_tps": 1275.58,
+        "decode_tps": 53.59,
+        "ttft_s": 205.88263304100838,
+        "complete_s": 209.90634841599967,
+        "output": 223,
+        "ids_sha256": "68102369146bccc7f612ce00f7adf3ff4c06ba42af94217c3b84cba86eca5789",
+        "answer": "[730195, 215769, 569467]",
+        "expected": [
+          730195,
+          215769,
+          569467
+        ],
+        "correct": true,
+        "finish": "stop",
+        "explicit_effort": true,
+        "peak_sampled_phys_bytes": 61149118760
+      },
+      "edited": {
+        "input": 262144,
+        "cached": 260096,
+        "prefill_tps": 590.47,
+        "decode_tps": 45.61,
+        "ttft_s": 3.846124959003646,
+        "complete_s": 10.03183154197177,
+        "output": 288,
+        "ids_sha256": "9b2e242d4716d09795bc67faee21fcc3cdb378da1275e50383f6883c5121b5ed",
+        "answer": "[569467, 215769, 730195]",
+        "expected": [
+          569467,
+          215769,
+          730195
+        ],
+        "correct": true,
+        "finish": "stop",
+        "explicit_effort": true,
+        "peak_sampled_phys_bytes": 58494960152
+      }
+    }
+  },
+  "limitations": "One pair on one synthetic archive task and seed. The changed prompt is not an appended conversation turn. Process peaks are sampled, not lifetime high-water marks. Timing varies with cache and system conditions."
+}

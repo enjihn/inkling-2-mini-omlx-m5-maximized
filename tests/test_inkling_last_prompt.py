@@ -55,6 +55,18 @@ class LastPromptTest(unittest.TestCase):
         self.assertIsNotNone(captured)
         self.assertEqual(self.drafter._request_starts["followup"], 21)
 
+    def test_tail_edit_reuses_only_the_matching_boundary(self):
+        tokens = list(range(24))
+        tokens[20] = 99
+        edited = request("edited", tokens)
+        self.assertTrue(self.snapshot.restore(edited, self.drafter))
+        self.assertEqual(edited.cached_tokens, 16)
+        self.assertEqual(edited.remaining_tokens, tokens[16:])
+        self.assertNotIn("edited", self.drafter._request_seeds)
+
+        tokens[15] = 98
+        self.assertFalse(self.snapshot.restore(request("earlier_edit", tokens), self.drafter))
+
     def test_exact_repeat_and_changed_prefix(self):
         repeat = request("repeat", list(range(24)))
         self.assertTrue(self.snapshot.restore(repeat, self.drafter))
