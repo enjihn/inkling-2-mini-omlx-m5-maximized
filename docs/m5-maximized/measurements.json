@@ -15,11 +15,11 @@
   "power": "AC, High Power Mode. Other model service unloaded.",
   "drafts": {
     "M5 Maximized": "DFlash2, depth 3",
-    "MTPLX 2.13.3 Quality": "bundled native MTP"
+    "MTPLX 2.13.3 (official checkpoint directory)": "bundled native MTP"
   },
   "requests": [
     {
-      "profile": "MTPLX 2.13.3 Quality",
+      "profile": "MTPLX 2.13.3 (official checkpoint directory)",
       "task": "coding",
       "prompt_tokens": 262144,
       "output_tokens": 445,
@@ -64,7 +64,7 @@
       "finish": "stop"
     },
     {
-      "profile": "MTPLX 2.13.3 Quality",
+      "profile": "MTPLX 2.13.3 (official checkpoint directory)",
       "task": "retrieval",
       "prompt_tokens": 262144,
       "output_tokens": 121,

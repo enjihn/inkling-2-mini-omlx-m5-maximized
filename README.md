@@ -42,20 +42,23 @@ The default shares long-context attention data across query heads. On the 256K c
 
 ## 256K performance
 
-The first release and MTPLX Quality processed the same two uncached prompts on a 40-core M5 Max with 128 GB of unified memory. Both used the official target weights, maximum reasoning effort, and one request at a time. Each result covers one completed, correct response.
+![256K rates for this recipe and MTPLX Quality, respectively. Retrieval prefill 1,310.23 and 977.42, decode 46.25 and 29.89. Coding prefill 1,096.48 and 906.35, decode 42.93 and 34.61.](docs/m5-maximized/assets/throughput.svg)
 
-![256K retrieval and coding throughput with the M5 Maximized profile and MTPLX Quality. Exact rates follow in the table.](docs/m5-maximized/assets/throughput.svg)
+The current recipe and MTPLX Quality 2.13.3 each completed one uncached retrieval request and one uncached coding request on a 40-core M5 Max with 128 GB. Each prompt contained 262,144 tokens. Both used Max reasoning, temperature 1.0 and seed 20261205. All four answers passed.
 
-| Task | Engine | Prefill (prompt tok/s) | Decode (generated tok/s) | Time to correct answer |
-| --- | --- | ---: | ---: | ---: |
-| Parcel retrieval | M5 Maximized | 1,131.14 | 41.69 | 238.90 s |
-| Parcel retrieval | MTPLX Quality 2.13.3 | 1,092.09 | 29.82 | 244.84 s |
-| Python function | M5 Maximized | 1,093.80 | 43.04 | 249.61 s |
-| Python function | MTPLX Quality 2.13.3 | 1,111.73 | 34.28 | 249.52 s |
+| Task | Engine | Prefill tok/s | Decode tok/s | First token | Complete answer |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Retrieval | This recipe | 1,310.23 | 46.25 | 200.45 s | 206.53 s |
+| Retrieval | MTPLX Quality | 977.42 | 29.89 | 269.64 s | 273.02 s |
+| Coding | This recipe | 1,096.48 | 42.93 | 239.48 s | 249.06 s |
+| Coding | MTPLX Quality | 906.35 | 34.61 | 290.76 s | 302.86 s |
 
-M5 Maximized decoded faster on both prompts. MTPLX processed the coding prompt faster and used less memory on both tasks. Peak sampled server memory was 64.71 to 66.63 GiB for this fork and 38.26 to 38.81 GiB for MTPLX. The two synthetic tasks use repeated background text. [Conditions, exact inputs and timing records](docs/m5-maximized/benchmarks.md)
+The recipe used DFlash2. MTPLX used its bundled MTP draft. Persistent prefix caches were off. The target weight files matched by hash. Each row is one response. The inputs contain repeated background text, and sampled answer lengths differed. Other isolated GPU tests ran between the retrieval sessions. Per-request GPU clocks and thermal state were not recorded.
 
-### Later measurements
+A separate MTPLX run loaded the official checkpoint directory with its SSD session cache enabled and zero cache hits. It reached 1,152.63 prefill tok/s on coding. Conditions differed between runs. [Comparison details](docs/m5-maximized/benchmarks.md#current-256k-comparison)
+
+<details>
+<summary>Earlier improvements to prefill and memory</summary>
 
 Each row compares runs on the official target. Rates apply to the stated task and prompt length.
 
@@ -67,6 +70,8 @@ Each row compares runs on the official target. Rates apply to the stated task an
 | Release unused buffers before the final 256K chunk | Peak process memory fell from **66.63 to 56.84 GiB**. All 418 coding tokens matched. [Peak memory](docs/m5-maximized/benchmarks.md#peak-memory-on-the-256k-coding-fixture) |
 | Skip unused final-layer work at 256K | Coding prefill rose from **1,164.53 to 1,282.60 tok/s**. All 418 tokens matched. [Matched 256K runs](docs/m5-maximized/benchmarks.md#final-layer-prefill-at-256k) |
 | Fuse controller inputs and reuse prompt buffers | An earlier comparison reached **1,587.15 tok/s** on 98,303-token retrieval and **1,571.80 tok/s** on 131,097-token structured output, gains of 10.1% and 17.0%. [Earlier runs](docs/m5-maximized/benchmarks.md#prefill-between-80k-and-256k) |
+
+</details>
 
 ## What ships
 

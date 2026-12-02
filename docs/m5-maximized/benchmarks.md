@@ -1,17 +1,53 @@
 # Long-context benchmarks
 
-## Two uncached 256K requests
+## Current 256K comparison
 
-On the parcel retrieval task, the fork reached the correct answer in 238.90 seconds and MTPLX Quality in 244.84 seconds. On the coding task, both took about 250 seconds. Most of that time went into reading the 262,144-token prompt. [Per-request records](measurements.json)
+Release `.10` and MTPLX Quality 2.13.3 each completed one uncached retrieval request and one uncached coding request on a 40-core M5 Max with 128 GB. Each prompt contained 262,144 tokens.
+
+The recipe used the official checkpoint and DFlash2. MTPLX used its pinned Optimized Quality pack and bundled MTP draft. Their target weight files have matching hashes. Both used effort 0.99, temperature 1.0, seed 20261205, and one request at a time. Persistent prefix caches were off. Each server received a short unrelated warmup.
+
+| Task | Engine | Prefill tok/s | Decode tok/s | First token | Complete answer | Output tokens | Peak server |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Retrieval | This recipe | 1,310.23 | 46.25 | 200.45 s | 206.53 s | 288 | 55.43 GiB |
+| Retrieval | MTPLX Quality | 977.42 | 29.89 | 269.64 s | 273.02 s | 121 | 38.24 GiB |
+| Coding | This recipe | 1,096.48 | 42.93 | 239.48 s | 249.06 s | 418 | 56.76 GiB |
+| Coding | MTPLX Quality | 906.35 | 34.61 | 290.76 s | 302.86 s | 445 | 38.38 GiB |
+
+All four answers passed. Each row covers one response. Generated lengths can differ across engines.
+The server-memory figures are the peak physical footprint observed in periodic samples during each request. The sampling interval was approximately two seconds.
+Other isolated GPU tests ran between the retrieval sessions. Per-request GPU clocks and thermal state were not recorded.
+
+In separate contemporaneous MTPLX 2.13.3 runs, the official checkpoint directory was loaded directly. The SSD session cache was enabled and both prompts recorded zero cache hits. Retrieval reached 1,089.52 prefill and 26.74 decode tok/s. Coding reached 1,152.63 prefill and 35.28 decode tok/s. Both answers passed. Timing and setup varied between these runs and the named-pack comparison. The results cannot isolate an effect of pack metadata or the cache setting.
+
+[Pinned MTPLX Quality pack](https://huggingface.co/Youssofal/Inkling-2-Mini-MTPLX-Optimized-Quality/tree/1ee9bded6a180953aae72654fc88110184172d53) · [Measurements](fresh-256k-comparison.json)
+
+To repeat the MTPLX run, use version 2.13.3. Download the pinned Quality pack and start one server for each task.
+
+```sh
+hf download Youssofal/Inkling-2-Mini-MTPLX-Optimized-Quality \
+  --revision 1ee9bded6a180953aae72654fc88110184172d53 --local-dir ./mtplx-quality
+mtplx serve --model ./mtplx-quality --model-id inkling-mini-native \
+  --profile sustained --generation-mode mtp --reasoning-effort xhigh \
+  --context-window 270336 --max-tokens 8192 --ssd-session-cache off \
+  --host 127.0.0.1 --port 19593 --yes
+```
+
+Send the same warmup and fixture to port 19593. [Request commands and answer checks](#repeat-the-requests)
+
+<a id="two-uncached-256k-requests"></a>
+
+## First release at 256K
+
+On the parcel retrieval task, the fork reached the correct answer in 238.90 seconds and MTPLX in 244.84 seconds. On the coding task, both took about 250 seconds. Most of that time went into reading the 262,144-token prompt. [Per-request records](measurements.json)
 
 | Task | Engine | Prefill (tok/s) | Decode (tok/s) | First token (s) | Correct answer (s) | Output tokens | Peak server (GiB) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Retrieval | M5 Maximized | 1,131.14 | 41.69 | 232.145 | 238.897 | 288 | 66.629 |
-| Retrieval | MTPLX Quality 2.13.3 | 1,092.09 | 29.82 | 241.439 | 244.840 | 121 | 38.256 |
+| Retrieval | MTPLX 2.13.3 | 1,092.09 | 29.82 | 241.439 | 244.840 | 121 | 38.256 |
 | Coding | M5 Maximized | 1,093.80 | 43.04 | 240.049 | 249.609 | 418 | 64.710 |
-| Coding | MTPLX Quality 2.13.3 | 1,111.73 | 34.28 | 237.204 | 249.520 | 445 | 38.807 |
+| Coding | MTPLX 2.13.3 | 1,111.73 | 34.28 | 237.204 | 249.520 | 445 | 38.807 |
 
-Both engines used the original target weights. M5 Maximized used DFlash2. MTPLX Quality 2.13.3 used its bundled draft. All four requests passed their answer checks and returned a `stop` finish reason. [MTPLX](https://github.com/youssofal/MTPLX) · [Quality pack](https://huggingface.co/Youssofal/Inkling-2-Mini-MTPLX-Optimized-Quality)
+M5 Maximized used DFlash2. MTPLX loaded the official checkpoint directory directly and used the bundled draft. Both used the original target weights. All four requests passed their checks and stopped normally. [MTPLX](https://github.com/youssofal/MTPLX)
 
 ## Test conditions
 

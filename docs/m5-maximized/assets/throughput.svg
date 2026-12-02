@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="920" height="300" viewBox="0 0 920 300" role="img" aria-labelledby="title desc">
-  <title id="title">256K prompt throughput</title>
-  <desc id="desc">M5 Maximized and MTPLX Quality each completed one response per task. Retrieval prefill 1,131.14 and 1,092.09 tokens per second. Coding prefill 1,093.80 and 1,111.73. Retrieval decode 41.69 and 29.82. Coding decode 43.04 and 34.28.</desc>
+  <title id="title">256K prefill and decode on M5 Max</title>
+  <desc id="desc">M5 Maximized and MTPLX Quality 2.13.3. Retrieval prefill: 1310.23 and 977.42 tokens per second. Coding prefill: 1096.48 and 906.35 tokens per second. Retrieval decode: 46.25 and 29.89 tokens per second. Coding decode: 42.93 and 34.61 tokens per second.</desc>
   <rect width="920" height="300" rx="18" fill="#102c32"/>
   <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">
     <rect x="27" y="21" width="18" height="12" rx="2" fill="#83dfb5"/><text x="53" y="33" font-size="16" fill="#fff">M5 Maximized</text>
@@ -10,22 +10,22 @@
       <text x="19" y="35" font-size="24" font-weight="650" fill="#f5fbfb">Prefill</text>
       <text x="416" y="34" text-anchor="end" font-size="15" fill="#c5d6da">Prompt tokens/s</text>
       <text x="20" y="68" font-size="16" fill="#edf4f3">Parcel retrieval</text>
-      <rect x="20" y="76" width="268.65" height="12" rx="2" fill="#83dfb5"/><text x="298.65" y="88" font-size="15" fill="#f5fbfb">1,131</text>
-      <rect x="20" y="98" width="259.37" height="12" rx="2" fill="#a7bbd5"/><text x="289.37" y="110" font-size="15" fill="#f5fbfb">1,092</text>
+      <rect x="20" y="76" width="268.87" height="12" rx="2" fill="#83dfb5"/><text x="298.87" y="88" font-size="15" fill="#f5fbfb">1,310.23</text>
+      <rect x="20" y="98" width="200.57" height="12" rx="2" fill="#a7bbd5"/><text x="230.57" y="110" font-size="15" fill="#f5fbfb">977.42</text>
       <text x="20" y="150" font-size="16" fill="#edf4f3">Python function</text>
-      <rect x="20" y="158" width="259.78" height="12" rx="2" fill="#83dfb5"/><text x="289.78" y="170" font-size="15" fill="#f5fbfb">1,094</text>
-      <rect x="20" y="180" width="264.04" height="12" rx="2" fill="#a7bbd5"/><text x="294.04" y="192" font-size="15" fill="#f5fbfb">1,112</text>
+      <rect x="20" y="158" width="225.01" height="12" rx="2" fill="#83dfb5"/><text x="255.01" y="170" font-size="15" fill="#f5fbfb">1,096.48</text>
+      <rect x="20" y="180" width="185.99" height="12" rx="2" fill="#a7bbd5"/><text x="215.99" y="192" font-size="15" fill="#f5fbfb">906.35</text>
     </g>
     <g transform="translate(467 51)">
       <rect width="435" height="230" rx="12" fill="#193d44"/>
       <text x="19" y="35" font-size="24" font-weight="650" fill="#f5fbfb">Decode</text>
       <text x="416" y="34" text-anchor="end" font-size="15" fill="#c5d6da">Generated tokens/s</text>
       <text x="20" y="68" font-size="16" fill="#edf4f3">Parcel retrieval</text>
-      <rect x="20" y="76" width="237.63" height="12" rx="2" fill="#83dfb5"/><text x="267.63" y="88" font-size="15" fill="#f5fbfb">41.69</text>
-      <rect x="20" y="98" width="169.97" height="12" rx="2" fill="#a7bbd5"/><text x="199.97" y="110" font-size="15" fill="#f5fbfb">29.82</text>
+      <rect x="20" y="76" width="268.87" height="12" rx="2" fill="#83dfb5"/><text x="298.87" y="88" font-size="15" fill="#f5fbfb">46.25</text>
+      <rect x="20" y="98" width="173.73" height="12" rx="2" fill="#a7bbd5"/><text x="203.73" y="110" font-size="15" fill="#f5fbfb">29.89</text>
       <text x="20" y="150" font-size="16" fill="#edf4f3">Python function</text>
-      <rect x="20" y="158" width="245.33" height="12" rx="2" fill="#83dfb5"/><text x="275.33" y="170" font-size="15" fill="#f5fbfb">43.04</text>
-      <rect x="20" y="180" width="195.40" height="12" rx="2" fill="#a7bbd5"/><text x="225.40" y="192" font-size="15" fill="#f5fbfb">34.28</text>
+      <rect x="20" y="158" width="249.57" height="12" rx="2" fill="#83dfb5"/><text x="279.57" y="170" font-size="15" fill="#f5fbfb">42.93</text>
+      <rect x="20" y="180" width="201.22" height="12" rx="2" fill="#a7bbd5"/><text x="231.22" y="192" font-size="15" fill="#f5fbfb">34.61</text>
     </g>
   </g>
 </svg>
