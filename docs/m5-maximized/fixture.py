@@ -50,6 +50,7 @@ CASES["structured-131097"] = (
 
 CASES["structured-24577"] = (1747, 23, *CASES["structured-131097"][2:])
 
+CASES["structured-73728"] = (5258, 20, *CASES["structured-131097"][2:])
 CASES["structured-73729"] = (5258, 21, *CASES["structured-131097"][2:])
 CASES["retrieval-81920"] = (5843, 21, *CASES["retrieval"][2:])
 

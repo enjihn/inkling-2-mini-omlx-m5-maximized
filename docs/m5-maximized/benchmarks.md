@@ -275,3 +275,42 @@ To reproduce the prompts, run the fixture generator from the repository root wit
 The earlier 81,920-token design reached 52.65 GiB process high-water. Its control reached 45.01 GiB. The shipped recipe releases unused buffers before the final 2,047 rows. The 73,729-token request and the 69,712-token state check ran on the earlier candidate. Both use the same execution path in the shipped recipe.
 
 At the lower boundary of 69,712 tokens, the candidate skipped 32 full final-layer chunks. After the repair chunk, the cached state matched at all 48 layer visits. The draft capture and first seed logits also matched. Both runs returned the same 314 tokens. [Run records](prefill-72k-80k.json)
+
+## Final capture prefill
+
+The December 2 recipe uses tiled Metal attention for the final draft inputs on two prompt shapes. On aligned middle-range prompts, it evaluates each global-attention result before the next visit. On the short tail above 256K, it keeps the usual evaluation schedule.
+
+| Prompt | Run | Recipe | Prefill (tok/s) | Decode (tok/s) | First token (s) | Complete (s) | Affected (ms) | Peak (GiB) |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| 81,920 retrieval | 1 | NAX | 1,783.18 | 66.40 | 46.20 | 49.54 | 1,874.9 | 50.11 |
+| 81,920 retrieval | 2 | .12 | 1,646.14 | 70.34 | 49.99 | 53.19 | 2,384.5 | 45.93 |
+| 81,920 retrieval | 3 | NAX, 16 GiB idle limit | 1,607.89 | 68.26 | 51.20 | 54.47 | 1,775.4 | 50.10 |
+| 81,920 retrieval | 4 | December 2 default | 1,520.15 | 69.71 | 54.09 | 57.35 | 1,742.5 | 45.52 |
+| 262,401 retrieval | 1 | .12 | 1,117.60 | 55.80 | 235.21 | 237.65 | 1,102.8 | 52.40 |
+| 262,401 retrieval | 2 | December 2 default | 1,293.07 | 55.08 | 203.31 | 205.79 | 585.9 | 52.40 |
+| 73,728 structured | 1 | December 2 default | 1,920.20 | 77.87 | 38.58 | 42.92 | 1,383.3 | 45.67 |
+| 73,728 structured | 2 | .12 | 1,939.94 | 75.92 | 38.22 | 42.64 | 2,027.1 | 45.68 |
+
+Each row is one cold request after an unrelated warmup in a fresh server. The table shows run order within each prompt. First token and complete response use client elapsed time. The affected interval includes the preceding chunk’s overhead and the complete final chunk. Peak is the macOS process lifetime high-water.
+
+- **81,920 retrieval.** The affected interval was 642 ms lower with the December 2 default. Complete-request time was 4.16 s higher and process peak was 0.42 GiB lower. Both recipes returned the same 234 token IDs and passed grading.
+- **262,401 retrieval.** The affected interval was 517 ms lower with the December 2 default. Complete-request time was 31.87 s lower and peak memory was within 0.01 GiB of the previous build. Both recipes returned the same 144 token IDs and passed grading.
+- **73,728 structured.** The affected interval was 644 ms lower with the December 2 default. Complete-request time was 0.28 s higher and peak memory was within 0.01 GiB of the previous build. Both recipes returned the same 347 token IDs and passed grading.
+
+At 262,401 tokens, 0.517 seconds of the 31.87-second difference fell within the affected interval.
+
+The first 131,072 tokens of the near-limit prompt took 91.22 seconds on the previous build and 76.57 seconds on the December 2 build in the scheduler trace. Both used the same path through that point. Variation before the final chunk accounts for part of the whole-request timing difference.
+
+The runs used official target weights, one request at a time, effort 0.99, temperature 1.0 and seed 20261205. Each request had zero cached tokens. Decode includes reasoning and answer tokens. Whole-request times include work outside the affected interval. Each pair measures its stated workload.
+
+All 7 isolated shapes matched every BF16 output. NAX ran faster in 56 of 56 warmed pairs. A separate 262,401-token retrieval checked the actual 256-row capture. All 6,291,456 attention outputs across eight global visits matched, including the one-row reference tail. The instrumented run returned the 144 expected token IDs. Its timings apply to the individual attention operators.
+
+Reproduce the structured request with the pinned fixture generator. The expected answer is `{"depot":"Westhaven","equipment":"electric forklifts","target_hours":18}`.
+
+```sh
+python3 docs/m5-maximized/fixture.py structured-73728 | \
+  curl -fsSN http://127.0.0.1:18082/v1/chat/completions \
+    -H 'Content-Type: application/json' --data-binary @- > structured-73728.sse
+```
+
+[Measurements, hashes and operator timings](final-capture-prefill.json)

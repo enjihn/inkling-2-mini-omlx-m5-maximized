@@ -1,0 +1,152 @@
+--- a/omlx/prefill_progress.py
++++ b/omlx/prefill_progress.py
+@@ -25,6 +25,7 @@
+ weighted_gate_prefill = ContextVar("weighted_gate_prefill", default=False)
+ uncached_prefill_tokens = ContextVar("uncached_prefill_tokens", default=0)
+ fresh_short_global_prefill = ContextVar("fresh_short_global_prefill", default=False)
++final_global_capture = ContextVar("final_global_capture", default=None)
+ cache_only_prefill = ContextVar("cache_only_prefill", default=False)
+ # Private 64K DFlash2 chunks whose final-layer post state will be overwritten.
+ terminal_kv_only = ContextVar("terminal_kv_only", default=False)
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4714,12 +4714,21 @@
+         if keep_long_pool:
+             previous_limit = mx.set_cache_limit(32 * 1024 ** 3)
+             pool_scope.callback(mx.set_cache_limit, previous_limit)
++        # External prefill leaves the final prompt token for decode. Identify a
++        # complete draft capture by its row count and exact global KV endpoint.
++        end = n_tokens - 1
++        final_capture = None
++        if 65536 < n_tokens <= 81920 and n_tokens % 2048 == 0:
++            final_capture = (2047, end)
++        elif 256 <= end - 262144 <= 511:
++            final_capture = (end - 262144, end)
+         # Keep an entire ordinary chunk between the last skip and DFlash2's first
+         # captured row. Smaller ordinary chunks can cover the same interval.
+-        private_terminal = (
++        fresh_dflash = (
+             # Leave ordinary terminal prefill off. Full chunks after the skip
+             # restore the convolution state using the released global kernel.
+-            69711 < n_tokens <= 262656 and len(request.prompt_token_ids) == n_tokens
++            (69711 < n_tokens <= 262656 or final_capture is not None)
++            and len(request.prompt_token_ids) == n_tokens
+             and existing_cache is None and base_size == 0 and vlm_embeds is None
+             and not request.vlm_extra_keys_for_cache and request.specprefill_indices is None
+             and self.config.max_num_seqs == 1 and self.block_aware_cache is None
+@@ -4727,15 +4736,18 @@
+             and not request.prefill_eviction_retries and not request.prefill_offload_pauses
+             and not self._prefill_shares_memory(request.request_id)
+         )
+-        if private_terminal:
++        if fresh_dflash:
+             drafter = _block_drafter_for(self.model)
+             owner = getattr(self.model, "_omlx_prefill", self.model)
+-            private_terminal = (
++            fresh_dflash = (
+                 getattr(owner, "__self__", owner) is self.model
+                 and getattr(drafter, "window", None) == 2048
+                 and tuple(drafter.target_layer_ids) == (5, 23, 41, 48)
+                 and not drafter.scope_uids and callable(getattr(drafter.model, "can_index", None))
+             )
++        private_terminal = fresh_dflash and 69711 < n_tokens <= 262656
++        if not fresh_dflash:
++            final_capture = None
+         repair_until = 0
+         while input_arr.shape[1] > 0:
+             _trace_chunk_start = time.perf_counter()
+@@ -4922,7 +4934,7 @@
+                     and vlm_embeds is None and not boundary_enabled
+                 )
+                 scope = uncached_prefill_tokens.set(n_tokens)
+-                from omlx.prefill_progress import fresh_short_global_prefill
++                from omlx.prefill_progress import final_global_capture, fresh_short_global_prefill
+                 short_scope = fresh_short_global_prefill.set(
+                     4096 <= n_tokens < 16384 and existing_cache is None and base_size == 0
+                     and vlm_embeds is None and not boundary_enabled
+@@ -4935,6 +4947,9 @@
+                     repair_until = chunk_start + n_to_process + 2048
+                 terminal_scope = terminal_kv_only.set(skip_terminal)
+                 cache_scope = cache_only_prefill.set(use_terminal and capture_from is None)
++                capture_scope = None
++                if final_capture == (n_to_process, chunk_start + n_to_process) and capture_from is not None:
++                    capture_scope = final_global_capture.set(final_capture)
+                 try:
+                     prefill_out = prefill_model(
+                         input_arr[:, :n_to_process],
+@@ -4942,6 +4957,8 @@
+                         **model_kwargs,
+                     )
+                 finally:
++                    if capture_scope is not None:
++                        final_global_capture.reset(capture_scope)
+                     terminal_kv_only.reset(terminal_scope)
+                     cache_only_prefill.reset(cache_scope)
+                     fresh_short_global_prefill.reset(short_scope)
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -905,7 +905,8 @@
+             left_padding=left_padding,
+             verify_row_attention=self._verify_row_attention or independent,
+             **({"native_prefill_cache": True, "terminal_prefill": self._terminal_prefill} if not self.window and type(kv) is KVCache
+-               and 512 <= q.shape[2] <= 2048 else {}),
++               and (512 <= q.shape[2] <= 2048
++                    or (256 <= q.shape[2] <= 511 and k.shape[2] - q.shape[2] == 262144)) else {}),
+             shared_global_verify=self._shared_global_verify and independent,
+             pipelined_global_verify=self._pipelined_global_verify and independent,
+             **({"keep_fourth": keep_fourth} if keep_fourth is not None else {}),
+--- a/omlx/patches/inkling2/kernels.py
++++ b/omlx/patches/inkling2/kernels.py
+@@ -938,12 +938,17 @@
+         and 81920 < k.shape[2] + 1 <= 262144
+         and (k.shape[2] - length) % 2048 == 0
+     )
++    capture_global = False
++    if not window and native_prefill_cache and (length == 2047 or 256 <= length <= 511):
++        from omlx.prefill_progress import final_global_capture
++        capture_global = final_global_capture.get() == (length, k.shape[2])
+     upper_global = False
+-    if (
+-        not window and native_prefill_cache and 65536 < k.shape[2] <= 262144
+-        and (
+-            long_ragged or (length == 2048 and k.shape[2] % 2048 == 0)
+-            or (length == 2047 and 81920 < k.shape[2] and (k.shape[2] + 1) % 2048 == 0)
++    if not window and native_prefill_cache and (
++        capture_global or (
++            65536 < k.shape[2] <= 262144 and (
++                long_ragged or (length == 2048 and k.shape[2] % 2048 == 0)
++                or (length == 2047 and 81920 < k.shape[2] and (k.shape[2] + 1) % 2048 == 0)
++            )
+         )
+     ):
+         from omlx.prefill_progress import cache_only_prefill, uncached_prefill_tokens
+@@ -956,7 +961,7 @@
+             and (length == 2048 or uncached_prefill_tokens.get() == k.shape[2] + 1)
+         )
+     if (
+-        not window and left_padding is None and b == 1 and (length in (2047, 2048) or ragged_global or short_global or (long_ragged and upper_global))
++        not window and left_padding is None and b == 1 and (length in (2047, 2048) or ragged_global or short_global or ((long_ragged or capture_global) and upper_global))
+         and q.shape == (1, 24, length, 128) and k.shape == v.shape
+         and k.shape[1] == 8 and k.shape[-1] == 128 and length <= k.shape[2]
+         and (k.shape[2] <= 65536 or upper_global)
+@@ -993,14 +998,18 @@
+             # Keep the previous schedule for smaller prompts.
+             long_tiles = (
+                 upper_global
+-                and 81920 < k.shape[2] <= uncached_prefill_tokens.get()
++                and (capture_global or 81920 < k.shape[2] <= uncached_prefill_tokens.get())
+             )
+-            return attend_with_reference_tail(
++            out = attend_with_reference_tail(
+                 q, k, v, rel, sink,
+                 skip_empty=long_tiles or os.environ.get("INKLING_SKIP_EMPTY_TILES") == "1",
+                 split_sink=split_sink,
+                 stagger_query_loads=long_tiles and length == 2048,
+             )
++            if capture_global and length == 2047:
++                # Finish this global capture before building the next visit's graph.
++                mx.eval(out)
++            return out
+     if q.dtype == mx.bfloat16 and _use_flash(length, window):
+         return flash_banded_attention(
+             q, k, v, rel, sink, scale=scale, window=window, left_padding=left_padding
