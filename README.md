@@ -44,6 +44,8 @@ The default shares long-context attention data across query heads. On the 256K c
 
 ## Prefill and decode
 
+On one 163,840-token retrieval task, cold prefill rose from **1,564 to 1,597 tok/s** across two runs per build. All four responses matched token for token. [Per-run timings](docs/m5-maximized/benchmarks.md#cold-prefill-at-160k)
+
 With the current default, cold prefill rose from **1,730 to 1,791 tok/s** on 96K retrieval and from **1,671 to 1,705 tok/s** on 128K structured output. Each build ran each prompt twice, in opposite orders. All eight answers matched their reference tokens. [Per-run timings](docs/m5-maximized/benchmarks.md#cold-prefill-at-96k-and-128k)
 
 Cold prefill on a 65,536-token retrieval prompt rose from **1,826 to 2,000 tok/s**. Both runs returned the same 152 tokens. On 81,920-token retrieval, prefill moved from **1,731 to 1,914 tok/s**. At 256K, the previous schedule had the higher aggregate rate across two cold runs per setting. [Matched requests](docs/m5-maximized/benchmarks.md#cold-prefill-from-64k-to-256k)
