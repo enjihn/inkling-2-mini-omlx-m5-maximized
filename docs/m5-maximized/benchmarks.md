@@ -191,6 +191,22 @@ The snapshot run began with an empty cache. The independent reference ran the id
 
 The snapshot server reached a cumulative process high-water mark of 57.41 GiB across the cold prompt and followup. The paged RAM server reached 88.89 GiB across its session. These high-water figures are distinct from sampled process peaks. The corrected 4K suite also checked matching repeats, followups, an earlier boundary, and changed prefixes against fresh output. These tests cover the measured requests and seed. [Measurements](last-prompt-cache.json)
 
+## Cold prefill with the snapshot cache
+
+With `--last-prompt-cache`, eligible fresh DFlash2 prompts from 16,386 through 81,920 tokens use fused controller inputs on full 2,048-token chunks. This keeps the published target weights and controller precision.
+
+| Cold prompt and run order | Previous prefill | Candidate prefill |
+| --- | ---: | ---: |
+| 24,577 structured, previous first | 2,251.18 tok/s | 2,595.11 tok/s |
+| 24,577 structured, candidate first | 1,948.44 tok/s | 2,365.26 tok/s |
+| 65,536 retrieval, previous first | 1,637.84 tok/s | 2,055.47 tok/s |
+
+The 24,577-token pooled rates were **2,088.99 and 2,475.03 tok/s**, respectively. Each rate divides the combined input tokens by the combined prefill time. Both run orders returned the same 289 cold and 136 followup tokens. All four 24,632-token followups reused 22,528 tokens.
+
+The 65,536-token result is one pair. Both cold answers returned the same 152 tokens. Both followups returned the same 187 tokens. Under the observed memory pressure, the previous run retried prefill and its followup reused no tokens. The candidate followup reused 63,488. This pair does not compare cache-hit speed.
+
+All runs used the official target weights, DFlash2 depth three, effort 0.99, temperature 1.0 and seed 20261205. A separate instrumented 24,577-token run compared retained snapshot allocations, cache metadata, convolution state and draft taps. They matched. Its followup timings included hashing and are not part of the speed comparison. These tests cover the stated tasks and seeds. [Run data](snapshot-cold-controller.json)
+
 ## Snapshot reclaim under memory pressure
 
 With `--last-prompt-cache`, eligible fresh DFlash2 prompts can release sufficient idle Metal buffers before prefill eviction. The existing memory limits and fallback remain active.

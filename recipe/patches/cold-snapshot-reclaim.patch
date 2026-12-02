@@ -27,3 +27,11 @@
                      )
                  # Check the predicted peak before submitting work to Metal.
                  n_to_process, gathered_core = Scheduler._guard_prefill_chunk_route(
+@@ -4950,6 +4961,7 @@
+                     (
+                         4096 <= logical_length <= 16385
+                         or (81920 < logical_length <= 262144 and n_to_process == 2048)
++                        or (fresh_snapshot and 16385 < n_tokens <= 81920 and n_to_process == 2048)
+                     ) and native_chunks
+                     and vlm_embeds is None and not boundary_enabled
+                 )

@@ -1,0 +1,339 @@
+{
+  "title": "Cold controller fusion with the last-prompt RAM snapshot",
+  "base_revision": "3dfdfbd4da1b7a4264d2a9b68b23c85c7d92694a",
+  "candidate_patch_sha256": "18975ef75889214565f4e985fe7d931a2818bae40172d796fb63fd5d2fbce3cf",
+  "scope": "Eligible fresh singleton text requests using --last-prompt-cache with DFlash2. Apply the existing fused controller to full 2048-token chunks for prompts from 16386 through 81920 tokens. Other profiles retain their existing dispatch.",
+  "settings": {
+    "device": "40-core M5 Max, 128 GB unified memory",
+    "target": "official native target weights",
+    "draft": "DFlash2, fixed depth 3",
+    "reasoning_effort": 0.99,
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "top_k": 0,
+    "seed": 20261205,
+    "concurrency": 1
+  },
+  "method": "Fresh server and short unrelated warmup for every cold prompt and followup. The 24577-token structured task ran in both orders. The 65536-token retrieval task ran once per arm, release first. Snapshot hash verification was a separate instrumented run and its followup timings include hashing.",
+  "comparison": {
+    "release-first": {
+      "release": {
+        "cold": {
+          "prefill_tok_s": 2251.18,
+          "prefill_s": 10.92,
+          "ttft_s": 11.04977774998406,
+          "whole_s": 13.834545374964364,
+          "cached_tokens": 0,
+          "output_tokens": 289,
+          "output_sha256": "ae2c2f3e739360dc7a0491860831a8f44b49eb553cf108d3212253fb3eef1864",
+          "matches_289_reference_ids": true,
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "decode_tps": 99.98,
+          "peak_sampled_footprint_bytes": 53608169744
+        },
+        "followup": {
+          "input_tokens": 24632,
+          "prompt_sha256": "b5a1c70f9214e44e32537defd6226bcda35b944c787560fd40b2d87944f2856b",
+          "cached_tokens": 22528,
+          "ttft_s": 1.8401057089795358,
+          "whole_s": 3.13379483402241,
+          "output_tokens": 136,
+          "output_sha256": "d1587207a8ed1396da22eb0fe6352be356ad7f69bed32e5ae72395901163c333",
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "decode_tps": 97.1,
+          "peak_sampled_footprint_bytes": 26480050472
+        },
+        "prefill_evictions": 0,
+        "proactive_reclaims": 6
+      },
+      "candidate": {
+        "cold": {
+          "prefill_tok_s": 2595.11,
+          "prefill_s": 9.47,
+          "ttft_s": 9.59981612500269,
+          "whole_s": 12.400580457993783,
+          "cached_tokens": 0,
+          "output_tokens": 289,
+          "output_sha256": "ae2c2f3e739360dc7a0491860831a8f44b49eb553cf108d3212253fb3eef1864",
+          "matches_289_reference_ids": true,
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "decode_tps": 99.49,
+          "peak_sampled_footprint_bytes": 46976205144
+        },
+        "followup": {
+          "input_tokens": 24632,
+          "prompt_sha256": "b5a1c70f9214e44e32537defd6226bcda35b944c787560fd40b2d87944f2856b",
+          "cached_tokens": 22528,
+          "ttft_s": 1.902799125004094,
+          "whole_s": 3.213023999996949,
+          "output_tokens": 136,
+          "output_sha256": "d1587207a8ed1396da22eb0fe6352be356ad7f69bed32e5ae72395901163c333",
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "decode_tps": 95.93,
+          "peak_sampled_footprint_bytes": 26495500656
+        },
+        "prefill_evictions": 0,
+        "proactive_reclaims": 0
+      }
+    },
+    "candidate-first": {
+      "candidate": {
+        "cold": {
+          "prefill_tok_s": 2365.26,
+          "prefill_s": 10.39,
+          "ttft_s": 10.534828000003472,
+          "whole_s": 13.451342916989233,
+          "cached_tokens": 0,
+          "output_tokens": 289,
+          "output_sha256": "ae2c2f3e739360dc7a0491860831a8f44b49eb553cf108d3212253fb3eef1864",
+          "matches_289_reference_ids": true,
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "decode_tps": 95.35,
+          "peak_sampled_footprint_bytes": 46976155992
+        },
+        "followup": {
+          "input_tokens": 24632,
+          "prompt_sha256": "b5a1c70f9214e44e32537defd6226bcda35b944c787560fd40b2d87944f2856b",
+          "cached_tokens": 22528,
+          "ttft_s": 2.469563999969978,
+          "whole_s": 3.875003166962415,
+          "output_tokens": 136,
+          "output_sha256": "d1587207a8ed1396da22eb0fe6352be356ad7f69bed32e5ae72395901163c333",
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "decode_tps": 85.82,
+          "peak_sampled_footprint_bytes": 26469958024
+        },
+        "prefill_evictions": 0,
+        "proactive_reclaims": 0
+      },
+      "release": {
+        "cold": {
+          "prefill_tok_s": 1948.44,
+          "prefill_s": 12.61,
+          "ttft_s": 12.76364800002193,
+          "whole_s": 15.65514395799255,
+          "cached_tokens": 0,
+          "output_tokens": 289,
+          "output_sha256": "ae2c2f3e739360dc7a0491860831a8f44b49eb553cf108d3212253fb3eef1864",
+          "matches_289_reference_ids": true,
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "decode_tps": 95.91,
+          "peak_sampled_footprint_bytes": 53751005456
+        },
+        "followup": {
+          "input_tokens": 24632,
+          "prompt_sha256": "b5a1c70f9214e44e32537defd6226bcda35b944c787560fd40b2d87944f2856b",
+          "cached_tokens": 22528,
+          "ttft_s": 2.1541776249650866,
+          "whole_s": 3.473618207965046,
+          "output_tokens": 136,
+          "output_sha256": "d1587207a8ed1396da22eb0fe6352be356ad7f69bed32e5ae72395901163c333",
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "decode_tps": 93.47,
+          "peak_sampled_footprint_bytes": 26497024320
+        },
+        "prefill_evictions": 0,
+        "proactive_reclaims": 7
+      }
+    },
+    "65536": {
+      "release": {
+        "cold": {
+          "prefill_tok_s": 1637.84,
+          "prefill_s": 40.01,
+          "ttft_s": 40.21602545800852,
+          "whole_s": 42.21845075004967,
+          "cached_tokens": 0,
+          "output_tokens": 152,
+          "output_sha256": "0735749c217b890f7d8a4277f63967970b1c1a4f1cad06d52a28ed18d839cdf8",
+          "matches_152_reference_ids": true,
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "decode_tps": 71.0,
+          "peak_sampled_footprint_bytes": 54099116376
+        },
+        "followup": {
+          "input_tokens": 65571,
+          "prompt_sha256": "547e6b5676764b97ee3578067c90c04d8101d006d06c208f2be271ea67623189",
+          "cached_tokens": 0,
+          "ttft_s": 39.89924983296078,
+          "whole_s": 42.28261408297112,
+          "output_tokens": 187,
+          "output_sha256": "4c96b9829949d864e108944cae9811fc444bf6e2a390902464b1781d37f6a118",
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "decode_tps": 74.74,
+          "peak_sampled_footprint_bytes": 53672428008
+        },
+        "prefill_evictions": 1,
+        "proactive_reclaims": 38
+      },
+      "candidate": {
+        "cold": {
+          "prefill_tok_s": 2055.47,
+          "prefill_s": 31.88,
+          "ttft_s": 32.071134124998935,
+          "whole_s": 33.92564733402105,
+          "cached_tokens": 0,
+          "output_tokens": 152,
+          "output_sha256": "0735749c217b890f7d8a4277f63967970b1c1a4f1cad06d52a28ed18d839cdf8",
+          "matches_152_reference_ids": true,
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "decode_tps": 76.75,
+          "peak_sampled_footprint_bytes": 48929030560
+        },
+        "followup": {
+          "input_tokens": 65571,
+          "prompt_sha256": "547e6b5676764b97ee3578067c90c04d8101d006d06c208f2be271ea67623189",
+          "cached_tokens": 63488,
+          "ttft_s": 2.2993462499580346,
+          "whole_s": 4.7159692499553785,
+          "output_tokens": 187,
+          "output_sha256": "4c96b9829949d864e108944cae9811fc444bf6e2a390902464b1781d37f6a118",
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "decode_tps": 73.79,
+          "peak_sampled_footprint_bytes": 28407661104
+        },
+        "prefill_evictions": 0,
+        "proactive_reclaims": 0
+      }
+    },
+    "pooled_24577_rates": {
+      "release": 2088.9927751806204,
+      "candidate": 2475.0251762336356
+    },
+    "pooled_24577_gain_pct": 18.479355488418946,
+    "snapshot": {
+      "complete_all_allocations_equal": true,
+      "all_allocation_diff_count": 0,
+      "allocation_diff_paths": [],
+      "active_global_rows_and_other_arrays_equal": true,
+      "active_diff_count": 0,
+      "active_diff_paths": [],
+      "note": "Full allocation hashes include cache slack; active row digests exclude slack only for global KV banks. Tensor dtype, shape, cache metadata, all local KV, convolution state and draft taps remain in active comparison."
+    }
+  },
+  "snapshot_verification": {
+    "order": [
+      "candidate",
+      "release"
+    ],
+    "cold_prompt_tokens": 24577,
+    "runs": {
+      "candidate": {
+        "cold": {
+          "prefill_tok_s": 2199.02,
+          "prefill_s": 11.18,
+          "ttft_s": 11.310275083989836,
+          "whole_s": 14.232178959005978,
+          "cached_tokens": 0,
+          "output_tokens": 289,
+          "output_sha256": "ae2c2f3e739360dc7a0491860831a8f44b49eb553cf108d3212253fb3eef1864",
+          "matches_289_reference_ids": true,
+          "grade": {
+            "passed": true,
+            "reason": null
+          }
+        },
+        "followup": {
+          "input_tokens": 24632,
+          "prompt_sha256": "b5a1c70f9214e44e32537defd6226bcda35b944c787560fd40b2d87944f2856b",
+          "cached_tokens": 22528,
+          "ttft_including_hash_s": 2.8413751250482164,
+          "whole_including_hash_s": 4.136878167046234,
+          "hash_hook_blocking_s": 1.3146953749819659,
+          "ttft_minus_hash_estimate_s": 1.5266797500662506,
+          "whole_minus_hash_estimate_s": 2.822182792064268,
+          "output_tokens": 136,
+          "output_sha256": "d1587207a8ed1396da22eb0fe6352be356ad7f69bed32e5ae72395901163c333",
+          "grade": {
+            "passed": true,
+            "reason": null
+          }
+        }
+      },
+      "release": {
+        "cold": {
+          "prefill_tok_s": 1827.72,
+          "prefill_s": 13.45,
+          "ttft_s": 13.585660500044469,
+          "whole_s": 16.657927291002125,
+          "cached_tokens": 0,
+          "output_tokens": 289,
+          "output_sha256": "ae2c2f3e739360dc7a0491860831a8f44b49eb553cf108d3212253fb3eef1864",
+          "matches_289_reference_ids": true,
+          "grade": {
+            "passed": true,
+            "reason": null
+          }
+        },
+        "followup": {
+          "input_tokens": 24632,
+          "prompt_sha256": "b5a1c70f9214e44e32537defd6226bcda35b944c787560fd40b2d87944f2856b",
+          "cached_tokens": 22528,
+          "ttft_including_hash_s": 3.0661126250051893,
+          "whole_including_hash_s": 4.3536322910222225,
+          "hash_hook_blocking_s": 1.4522750420146622,
+          "ttft_minus_hash_estimate_s": 1.6138375829905272,
+          "whole_minus_hash_estimate_s": 2.9013572490075603,
+          "output_tokens": 136,
+          "output_sha256": "d1587207a8ed1396da22eb0fe6352be356ad7f69bed32e5ae72395901163c333",
+          "grade": {
+            "passed": true,
+            "reason": null
+          }
+        }
+      }
+    },
+    "snapshot": {
+      "complete_all_allocations_equal": true,
+      "all_allocation_diff_count": 0,
+      "allocation_diff_paths": [],
+      "active_global_rows_and_other_arrays_equal": true,
+      "active_diff_count": 0,
+      "active_diff_paths": [],
+      "note": "Full allocation hashes include cache slack; active row digests exclude slack only for global KV banks. Tensor dtype, shape, cache metadata, all local KV, convolution state and draft taps remain in active comparison."
+    },
+    "timing_note": "Cold results precede hashing. Followup measured TTFT and whole time include the synchronous audit. Subtracting measured hook time is an estimate, not a separately observed hash-free request."
+  },
+  "limitations": "The two 24577-token pairs cover one task and seed. The 65536-token pair is a single comparison under observed memory pressure. Its release followup missed the snapshot after a prefill eviction. This does not establish a faster cache hit.",
+  "packaged_controller": {
+    "patch_sha256": "48bee3e47f47de808553fea6a0f18756624296e2371cc38e9696b0688531ac67",
+    "reuses_fresh_snapshot_guard": true,
+    "matches_tested_controller_predicate_cases": 660
+  }
+}
