@@ -50,7 +50,7 @@ The model list confirms the server is reachable. Use the arithmetic request to c
 | Prefix cache | Off by default. Use `--prefix-cache` for disk storage or `--ram-prefix-cache` for a 4 GiB memory cache. Both apply to the current launcher session. |
 | Tool calls | The server handles `tool_choice="required"` as `"auto"`. A request can finish without a tool call. |
 
-The default uses the long-context Metal attention schedule earlier on fresh text prompts of 65,536 through 81,920 tokens. It applies to full 2,048-token chunks once the prompt reaches 18,432 keys. The server skips future key tiles and staggers query loads. The existing `--no-terminal-kv-only-256k` switch restores the earlier dispatch for this range. [Matched runs](benchmarks.md#cold-prefill-from-64k-to-256k)
+The default uses the long-context Metal attention schedule earlier on fresh text prompts of 65,536 through 131,584 tokens. It applies to full 2,048-token chunks ending at 18,432 through 81,920 keys. The server skips future key tiles and staggers query loads. The existing `--no-terminal-kv-only-256k` switch restores the earlier dispatch for this range. [Measured at 96K and 128K](benchmarks.md#cold-prefill-at-96k-and-128k)
 
 On fresh DFlash2 requests, the December 2 build also uses tiled global attention for the last 2,047 rows when the input is a multiple of 2,048 from 67,584 through 81,920 tokens. It evaluates each global result before the next block to limit peak memory. For inputs from 262,401 through 262,656 tokens, it uses tiled attention for the final 256 to 511 rows. The existing `--no-terminal-kv-only-256k` switch disables these paths. [Matched runs](benchmarks.md#final-capture-prefill)
 

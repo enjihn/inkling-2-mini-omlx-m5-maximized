@@ -1,0 +1,238 @@
+{
+  "scope": "Cold fixed3 DFlash2; max effort 0.99; temperature 1.0; one completed sample per arm, case and order.",
+  "affected_range": "Full 2048-row chunks ending at key counts 18432 through 81920.",
+  "runs": [
+    {
+      "order": "first",
+      "case": "retrieval",
+      "arm": "control",
+      "prompt_tokens": 98303,
+      "prompt_sha256": "ca108ed17d25532b24cfe801104ff31e1e5f481cfc5a96bb11c8995bd3cf8cea",
+      "output_tokens": 155,
+      "output_sha256": "b0c42c02fab43ad3fa6d5f636a34c7f0bb67925c7235f2f60e40d722ae3a464d",
+      "correct": true,
+      "finish": "stop",
+      "cached_tokens": 0,
+      "prefill_tok_s": 1635.6,
+      "prefill_s": 60.1,
+      "first_token_s": 60.35836041602306,
+      "whole_request_s": 62.46825999999419,
+      "affected_model_cache_s": 39.168707999999995,
+      "affected_total_s": 39.98114299999999,
+      "affected_chunks": 32
+    },
+    {
+      "order": "first",
+      "case": "retrieval",
+      "arm": "candidate",
+      "prompt_tokens": 98303,
+      "prompt_sha256": "ca108ed17d25532b24cfe801104ff31e1e5f481cfc5a96bb11c8995bd3cf8cea",
+      "output_tokens": 155,
+      "output_sha256": "b0c42c02fab43ad3fa6d5f636a34c7f0bb67925c7235f2f60e40d722ae3a464d",
+      "correct": true,
+      "finish": "stop",
+      "cached_tokens": 0,
+      "prefill_tok_s": 1694.1,
+      "prefill_s": 58.03,
+      "first_token_s": 58.27672716695815,
+      "whole_request_s": 60.29975199996261,
+      "affected_model_cache_s": 38.338912,
+      "affected_total_s": 39.224606,
+      "affected_chunks": 32
+    },
+    {
+      "order": "first",
+      "case": "structured",
+      "arm": "control",
+      "prompt_tokens": 131097,
+      "prompt_sha256": "806c20b16523f01332b4377de9e47fa44b1f58f7695a21b318572f53fdb6dcac",
+      "output_tokens": 331,
+      "output_sha256": "4d999ab960b3ec568be288d237fe9547b8f0631941770d4759c8814f725cabaf",
+      "correct": true,
+      "finish": "stop",
+      "cached_tokens": 0,
+      "prefill_tok_s": 1637.0,
+      "prefill_s": 80.08,
+      "first_token_s": 80.32610808301251,
+      "whole_request_s": 85.5598394999979,
+      "affected_model_cache_s": 36.056043999999986,
+      "affected_total_s": 36.836451000000004,
+      "affected_chunks": 32
+    },
+    {
+      "order": "first",
+      "case": "structured",
+      "arm": "candidate",
+      "prompt_tokens": 131097,
+      "prompt_sha256": "806c20b16523f01332b4377de9e47fa44b1f58f7695a21b318572f53fdb6dcac",
+      "output_tokens": 331,
+      "output_sha256": "4d999ab960b3ec568be288d237fe9547b8f0631941770d4759c8814f725cabaf",
+      "correct": true,
+      "finish": "stop",
+      "cached_tokens": 0,
+      "prefill_tok_s": 1697.79,
+      "prefill_s": 77.22,
+      "first_token_s": 77.44596554199234,
+      "whole_request_s": 82.57153429201571,
+      "affected_model_cache_s": 33.982228000000006,
+      "affected_total_s": 34.824892,
+      "affected_chunks": 32
+    },
+    {
+      "order": "reverse",
+      "case": "retrieval",
+      "arm": "control",
+      "prompt_tokens": 98303,
+      "prompt_sha256": "ca108ed17d25532b24cfe801104ff31e1e5f481cfc5a96bb11c8995bd3cf8cea",
+      "output_tokens": 155,
+      "output_sha256": "b0c42c02fab43ad3fa6d5f636a34c7f0bb67925c7235f2f60e40d722ae3a464d",
+      "correct": true,
+      "finish": "stop",
+      "cached_tokens": 0,
+      "prefill_tok_s": 1835.66,
+      "prefill_s": 53.55,
+      "first_token_s": 53.76671166700544,
+      "whole_request_s": 55.728084291971754,
+      "affected_model_cache_s": 35.52393299999999,
+      "affected_total_s": 36.230724,
+      "affected_chunks": 32
+    },
+    {
+      "order": "reverse",
+      "case": "retrieval",
+      "arm": "candidate",
+      "prompt_tokens": 98303,
+      "prompt_sha256": "ca108ed17d25532b24cfe801104ff31e1e5f481cfc5a96bb11c8995bd3cf8cea",
+      "output_tokens": 155,
+      "output_sha256": "b0c42c02fab43ad3fa6d5f636a34c7f0bb67925c7235f2f60e40d722ae3a464d",
+      "correct": true,
+      "finish": "stop",
+      "cached_tokens": 0,
+      "prefill_tok_s": 1900.85,
+      "prefill_s": 51.72,
+      "first_token_s": 51.943066250009,
+      "whole_request_s": 53.89451441698475,
+      "affected_model_cache_s": 33.352136,
+      "affected_total_s": 34.045932,
+      "affected_chunks": 32
+    },
+    {
+      "order": "reverse",
+      "case": "structured",
+      "arm": "control",
+      "prompt_tokens": 131097,
+      "prompt_sha256": "806c20b16523f01332b4377de9e47fa44b1f58f7695a21b318572f53fdb6dcac",
+      "output_tokens": 331,
+      "output_sha256": "4d999ab960b3ec568be288d237fe9547b8f0631941770d4759c8814f725cabaf",
+      "correct": true,
+      "finish": "stop",
+      "cached_tokens": 0,
+      "prefill_tok_s": 1705.98,
+      "prefill_s": 76.85,
+      "first_token_s": 77.07625262497459,
+      "whole_request_s": 81.82376633299282,
+      "affected_model_cache_s": 35.918167999999994,
+      "affected_total_s": 36.63579,
+      "affected_chunks": 32
+    },
+    {
+      "order": "reverse",
+      "case": "structured",
+      "arm": "candidate",
+      "prompt_tokens": 131097,
+      "prompt_sha256": "806c20b16523f01332b4377de9e47fa44b1f58f7695a21b318572f53fdb6dcac",
+      "output_tokens": 331,
+      "output_sha256": "4d999ab960b3ec568be288d237fe9547b8f0631941770d4759c8814f725cabaf",
+      "correct": true,
+      "finish": "stop",
+      "cached_tokens": 0,
+      "prefill_tok_s": 1713.11,
+      "prefill_s": 76.53,
+      "first_token_s": 76.77253099996597,
+      "whole_request_s": 81.81066499999724,
+      "affected_model_cache_s": 35.224876,
+      "affected_total_s": 35.939724999999996,
+      "affected_chunks": 32
+    }
+  ],
+  "effects": [
+    {
+      "case": "retrieval",
+      "order": "first",
+      "prefill_gain_percent": 3.576669112252384,
+      "first_token_saved_s": 2.0816332490649074,
+      "whole_request_saved_s": 2.1685080000315793,
+      "affected_model_cache_saved_s": 0.8297959999999946
+    },
+    {
+      "case": "retrieval",
+      "order": "reverse",
+      "prefill_gain_percent": 3.551311245001787,
+      "first_token_saved_s": 1.8236454169964418,
+      "whole_request_saved_s": 1.8335698749870062,
+      "affected_model_cache_saved_s": 2.171796999999991
+    },
+    {
+      "case": "retrieval",
+      "order": "pooled",
+      "control_weighted_prefill_tok_s": 1729.925208974923,
+      "candidate_weighted_prefill_tok_s": 1791.3986332574032,
+      "weighted_gain_percent": 3.5535307517084336
+    },
+    {
+      "case": "structured",
+      "order": "first",
+      "prefill_gain_percent": 3.713500305436779,
+      "first_token_saved_s": 2.8801425410201773,
+      "whole_request_saved_s": 2.9883052079821937,
+      "affected_model_cache_saved_s": 2.0738159999999795
+    },
+    {
+      "case": "structured",
+      "order": "reverse",
+      "prefill_gain_percent": 0.41794159368808703,
+      "first_token_saved_s": 0.3037216250086203,
+      "whole_request_saved_s": 0.013101332995574921,
+      "affected_model_cache_saved_s": 0.6932919999999925
+    },
+    {
+      "case": "structured",
+      "order": "pooled",
+      "control_weighted_prefill_tok_s": 1670.7704071879182,
+      "candidate_weighted_prefill_tok_s": 1705.3268292682926,
+      "weighted_gain_percent": 2.068292682926831
+    }
+  ],
+  "control_public_commit": "a8201d1d1de3f047e0e7e86520ce59d4dd4d0cf8",
+  "package_sha256": {
+    "release": "6022680461795bcf2c97e8ea88cfac33a7eaa1bf825793dc11895cb03b3c8508",
+    "candidate": "c7b523d155d1585b924f9be0e334e959df529ba5d922edaac0c10453a2dcd785"
+  },
+  "hardware": "40-core M5 Max, 128 GB",
+  "seed": 20261205,
+  "actual_order": {
+    "retrieval": {
+      "first": [
+        "control",
+        "candidate"
+      ],
+      "reverse": [
+        "candidate",
+        "control"
+      ]
+    },
+    "structured": {
+      "first": [
+        "candidate",
+        "control"
+      ],
+      "reverse": [
+        "control",
+        "candidate"
+      ]
+    }
+  },
+  "change": "Raise the fresh-prompt upper bound from 81920 to 131584 tokens.",
+  "reference": "All token IDs in each response matched the stored reference for that prompt.",
+  "pooling": "Total prompt tokens divided by total prefill seconds across both runs for that build and prompt."
+}

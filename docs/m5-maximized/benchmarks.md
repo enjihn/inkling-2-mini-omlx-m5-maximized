@@ -317,7 +317,7 @@ python3 docs/m5-maximized/fixture.py structured-73728 | \
 
 ## Cold prefill from 64K to 256K
 
-The default uses the new schedule from 65,536 through 81,920 prompt tokens. The 256K rows show an experiment on a wider range. The change applies to full 2,048-token chunks once the key count reaches 18,432. Global attention skips future tiles and staggers its query loads.
+The December 2.1 recipe used the new schedule from 65,536 through 81,920 prompt tokens. The 256K rows show an experiment on a wider range. The change applies to full 2,048-token chunks once the key count reaches 18,432. Global attention skips future tiles and staggers its query loads.
 
 | Prompt and run order | Schedule | Prefill (tok/s) | First token (s) | Complete (s) | Affected chunks (s) | Peak (GiB) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -335,3 +335,16 @@ Each run used one fresh server and a short unrelated warmup on a 40-core M5 Max 
 Across both 256K runs per schedule, the previous default processed **1,154.57 tok/s** and the earlier dispatch processed **1,149.43 tok/s**. Each rate divides total input tokens by total prefill time. In the 32 affected chunks, the new schedule saved 2.39 seconds in the first pair and saved 0.63 seconds in the reverse pair. The remaining 95 full chunks and the final partial chunk used the same code in both recipes.
 
 A separate cold coding request alternated the two schedules across the 32 affected chunks. The earlier dispatch was faster in all eight groups of four. Mean chunk time fell from 1.357 to 1.245 seconds. All 418 generated tokens matched. [Per-request measurements and token digests](early-global-prefill.json)
+
+## Cold prefill at 96K and 128K
+
+The current default extends the earlier Metal attention schedule to fresh prompts of up to 131,584 tokens. It changes the same 32 full chunks as the 64K and 80K tests. The 256K prompt keeps its existing schedule. Each measurement used a fresh server, a short unrelated warmup, the official target weights, DFlash2 depth three, effort 0.99, temperature 1.0, seed 20261205 and zero cached prompt tokens.
+
+| Task and prompt size | First build in pair | Previous prefill (tok/s) | New prefill (tok/s) | First token arrived sooner by |
+| --- | --- | ---: | ---: | ---: |
+| Retrieval, 98,303 tokens | Previous | 1,635.60 | 1,694.10 | 2.08 s |
+| Same retrieval | New | 1,835.66 | 1,900.85 | 1.82 s |
+| Structured output, 131,097 tokens | New | 1,637.00 | 1,697.79 | 2.88 s |
+| Same structured output | Previous | 1,705.98 | 1,713.11 | 0.30 s |
+
+Across both orders, retrieval prefill rose **3.55%** and structured-output prefill rose **2.07%**. These rates divide the combined prompt tokens by the combined prefill time. All eight requests passed and stopped normally. Every response matched its reference token for token. Retrieval produced 155 tokens. Structured output produced 331. The smaller 128K gain saved only 0.01 s on the complete response in that run. [Timings and output hashes](prefill-96k-128k.json)
