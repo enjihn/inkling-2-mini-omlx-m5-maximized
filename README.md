@@ -44,6 +44,8 @@ The default shares long-context attention data across query heads. On the 256K c
 
 ## Prefill and decode
 
+Cold prefill on a 65,536-token retrieval prompt rose from **1,826 to 2,000 tok/s**. Both runs returned the same 152 tokens. On 81,920-token retrieval, prefill moved from **1,731 to 1,914 tok/s**. At 256K, the previous schedule had the higher aggregate rate across two cold runs per setting. [Matched requests](docs/m5-maximized/benchmarks.md#cold-prefill-from-64k-to-256k)
+
 On an 81,920-token retrieval request, the December 2 recipe cut the final prefill interval from **2.38 to 1.74 seconds**. On 262,401-token retrieval, the interval went from **1.10 to 0.59 seconds**. These figures cover the last chunk and the preceding buffer cleanup. Complete responses took 0.28 and 4.16 seconds longer in the two middle-range tests. [Complete request times and memory](docs/m5-maximized/benchmarks.md#final-capture-prefill)
 
 On fresh prompts, recipe `.12` raised prefill from **1,580 to 1,825 tok/s** at 73,729 tokens and from **1,736 to 1,891** at 81,920. Both answers matched token for token. [Matched requests](docs/m5-maximized/benchmarks.md#prefill-at-72k-and-80k)

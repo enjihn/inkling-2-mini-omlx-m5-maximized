@@ -314,3 +314,24 @@ python3 docs/m5-maximized/fixture.py structured-73728 | \
 ```
 
 [Measurements, hashes and operator timings](final-capture-prefill.json)
+
+## Cold prefill from 64K to 256K
+
+The default uses the new schedule from 65,536 through 81,920 prompt tokens. The 256K rows show an experiment on a wider range. The change applies to full 2,048-token chunks once the key count reaches 18,432. Global attention skips future tiles and staggers its query loads.
+
+| Prompt and run order | Schedule | Prefill (tok/s) | First token (s) | Complete (s) | Affected chunks (s) | Peak (GiB) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 64K retrieval, run 1 | Earlier dispatch | 1,999.63 | 32.97 | 34.98 | 24.63 | 61.24 |
+| 64K retrieval, run 2 | Previous default | 1,826.28 | 36.09 | 37.96 | 27.15 | 61.05 |
+| 80K retrieval, run 1 | Earlier dispatch | 1,914.04 | 43.03 | 45.87 | 33.82 | 45.93 |
+| 80K retrieval, run 2 | Previous default | 1,730.56 | 47.54 | 50.71 | 38.08 | 45.93 |
+| 256K coding, pair 1, run 1 | Earlier dispatch | 1,127.51 | 232.92 | 242.26 | 39.11 | 56.74 |
+| 256K coding, pair 1, run 2 | Previous default | 1,165.90 | 225.24 | 234.34 | 41.50 | 56.74 |
+| 256K coding, pair 2, run 1 | Previous default | 1,143.46 | 229.63 | 238.80 | 38.10 | 56.75 |
+| 256K coding, pair 2, run 2 | Earlier dispatch | 1,172.20 | 224.02 | 232.90 | 37.46 | 56.74 |
+
+Each run used one fresh server and a short unrelated warmup on a 40-core M5 Max with 128 GB. All requests used the official target weights, DFlash2 depth three, effort 0.99, temperature 1.0, seed 20261205 and zero cached prompt tokens. Both recipes returned the same 152 tokens on 64K retrieval and the same 418 tokens on 256K coding. The 80K retrieval runs matched all 234 tokens. Every answer passed. Peak memory is the macOS process high-water mark.
+
+Across both 256K runs per schedule, the previous default processed **1,154.57 tok/s** and the earlier dispatch processed **1,149.43 tok/s**. Each rate divides total input tokens by total prefill time. In the 32 affected chunks, the new schedule saved 2.39 seconds in the first pair and saved 0.63 seconds in the reverse pair. The remaining 95 full chunks and the final partial chunk used the same code in both recipes.
+
+A separate cold coding request alternated the two schedules across the 32 affected chunks. The earlier dispatch was faster in all eight groups of four. Mean chunk time fell from 1.357 to 1.245 seconds. All 418 generated tokens matched. [Per-request measurements and token digests](early-global-prefill.json)

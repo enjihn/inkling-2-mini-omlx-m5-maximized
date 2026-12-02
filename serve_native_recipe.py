@@ -222,7 +222,7 @@ def serve(port, trace, *, prefix_cache=False, ram_prefix_cache=False, auto_decod
         ):
             patches.append("two-bank-global-decode")
         if "terminal-interior-kv256" in patches and not last_prompt_cache:
-            patches.extend(("prefill-prompt-ranges", "final-capture-attention"))
+            patches.extend(("prefill-prompt-ranges", "final-capture-attention", "early-global-stagger"))
         for patch in patches:
             subprocess.run(["git", "apply", ROOT / "recipe/patches" / f"{patch}.patch"], cwd=runtime, check=True)
         os.environ.update(
