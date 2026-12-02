@@ -246,6 +246,21 @@ curl -fsSN http://127.0.0.1:18082/v1/chat/completions \
   -H 'Content-Type: application/json' --data-binary @/tmp/inkling-edited.json
 ```
 
+## Cold 256K prefill with the snapshot cache
+
+On a fresh text prompt of exactly 262,144 tokens, `--last-prompt-cache` now uses the standard profile's global-attention kernels earlier. The change covers seven attention calls in each of 38 full chunks. It leaves enough state to resume from the saved prefix.
+
+| Order | Previous prefill | Updated prefill | First token saved | Complete answer saved | Time saved in 38 changed chunks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous first | 1,278.29 tok/s | 1,288.21 tok/s | 1.56 s | 0.88 s | 2.86 s |
+| Updated first | 1,205.96 tok/s | 1,290.83 tok/s | 14.31 s | 14.64 s | 6.18 s |
+
+Pooled cold prefill rose from **1,241.09 to 1,289.54 tok/s** on one retrieval task. Each rate divides the combined prompt tokens by their combined server-reported prefill time. In the second pair, some of the time difference came from other chunks.
+
+All four cold requests returned the same 288 tokens. Each follow-up reused 260,096 tokens and matched the 85-token fresh reference. The saved endpoint at 262,143 and the aligned snapshot at 260,096 matched across all 48 visits, including the keys, values, convolution state and draft inputs. Hashing began after the cold response in the first pair. In the second pair the follow-up used the regular server and reached its first token in 4.53 seconds on the previous build and 4.38 seconds on the updated build.
+
+Each request pair used the official weights, DFlash2 depth three, effort 0.99, temperature 1.0 and seed 20261205 on a 40-core M5 Max with 128 GB. Each server started with an empty cache and received an unrelated warmup. [Individual runs and state checks](snapshot-schedule-256k.json)
+
 ## Cold prefill with the snapshot cache
 
 With `--last-prompt-cache`, eligible fresh DFlash2 prompts from 16,386 through 81,920 tokens use fused controller inputs on full 2,048-token chunks. This keeps the published target weights and controller precision.

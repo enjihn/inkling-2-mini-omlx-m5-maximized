@@ -1,0 +1,207 @@
+{
+  "base_revision": "790fe282e50920987c62e7f062da5816c3f0c475",
+  "scope": "One 262144-token cold retrieval prompt and its 262179-token followup, one client, --last-prompt-cache, 40-core M5 Max, 128 GB. Official target weights, DFlash2 depth 3, effort 0.99, temperature 1.0, seed 20261205.",
+  "method": "Fresh server and unrelated short warmup for each arm. Opposite run orders. State hashes begin only after the cold answer completes. State-mode followup times include hashing and are omitted. Reverse-mode followup times are normal serving times. Pooled prefill uses the server-reported prompt_eval_duration.",
+  "modified_intervals": "Six full chunks ending 2048\u201312288 and 32 full chunks ending 18432\u201381920, for 38 touched chunks total.",
+  "runs": {
+    "state": {
+      "release": {
+        "cold": {
+          "input": 262144,
+          "cached": 0,
+          "prefill_tps": 1278.29,
+          "decode_tps": 45.64,
+          "first_s": 205.443085625011,
+          "complete_s": 211.617136417015,
+          "output_tokens": 288,
+          "prompt_sha256": "1bfdf1f2a6d9f66aa2acf1d15f5cbfcc2e20fdc2690f527dda05b101effb7f7c",
+          "output_ids_sha256": "9b2e242d4716d09795bc67faee21fcc3cdb378da1275e50383f6883c5121b5ed",
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "finish": "stop",
+          "effort_in_prompt": true,
+          "matches_reference": true,
+          "peak_sampled_process_bytes": 58457211272,
+          "prefill_seconds": 205.07
+        },
+        "touched": {
+          "chunks": 38,
+          "model_and_cache_s": 42.378518,
+          "scheduler_s": 43.428850999999995
+        }
+      },
+      "candidate": {
+        "cold": {
+          "input": 262144,
+          "cached": 0,
+          "prefill_tps": 1288.21,
+          "decode_tps": 41.13,
+          "first_s": 203.8803834579885,
+          "complete_s": 210.74127487500664,
+          "output_tokens": 288,
+          "prompt_sha256": "1bfdf1f2a6d9f66aa2acf1d15f5cbfcc2e20fdc2690f527dda05b101effb7f7c",
+          "output_ids_sha256": "9b2e242d4716d09795bc67faee21fcc3cdb378da1275e50383f6883c5121b5ed",
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "finish": "stop",
+          "effort_in_prompt": true,
+          "matches_reference": true,
+          "peak_sampled_process_bytes": 61054861584,
+          "prefill_seconds": 203.49
+        },
+        "touched": {
+          "chunks": 38,
+          "model_and_cache_s": 39.520885,
+          "scheduler_s": 40.566205000000004
+        }
+      }
+    },
+    "reverse": {
+      "release": {
+        "cold": {
+          "input": 262144,
+          "cached": 0,
+          "prefill_tps": 1205.96,
+          "decode_tps": 44.56,
+          "first_s": 217.7572219580179,
+          "complete_s": 224.08213904098375,
+          "output_tokens": 288,
+          "prompt_sha256": "1bfdf1f2a6d9f66aa2acf1d15f5cbfcc2e20fdc2690f527dda05b101effb7f7c",
+          "output_ids_sha256": "9b2e242d4716d09795bc67faee21fcc3cdb378da1275e50383f6883c5121b5ed",
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "finish": "stop",
+          "effort_in_prompt": true,
+          "matches_reference": true,
+          "peak_sampled_process_bytes": 60664578344,
+          "prefill_seconds": 217.37
+        },
+        "touched": {
+          "chunks": 38,
+          "model_and_cache_s": 43.512144,
+          "scheduler_s": 44.550204
+        },
+        "followup": {
+          "input": 262179,
+          "cached": 260096,
+          "prefill_tps": 502.36,
+          "decode_tps": 49.85,
+          "first_s": 4.534702542005107,
+          "complete_s": 6.1129292090190575,
+          "output_tokens": 85,
+          "prompt_sha256": "23326c995320ae5d4683d93786d922af79479a0c22ab7e32a59931b5f8a656ac",
+          "output_ids_sha256": "5967bbbe3e9d56c20a3ff66a75e2acc9c9d4572eefdb11ff22f86d25592cabfa",
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "finish": "stop",
+          "effort_in_prompt": true,
+          "matches_reference": true,
+          "peak_sampled_process_bytes": 59652801096
+        }
+      },
+      "candidate": {
+        "cold": {
+          "input": 262144,
+          "cached": 0,
+          "prefill_tps": 1290.83,
+          "decode_tps": 46.97,
+          "first_s": 203.45048591599334,
+          "complete_s": 209.44646729098167,
+          "output_tokens": 288,
+          "prompt_sha256": "1bfdf1f2a6d9f66aa2acf1d15f5cbfcc2e20fdc2690f527dda05b101effb7f7c",
+          "output_ids_sha256": "9b2e242d4716d09795bc67faee21fcc3cdb378da1275e50383f6883c5121b5ed",
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "finish": "stop",
+          "effort_in_prompt": true,
+          "matches_reference": true,
+          "peak_sampled_process_bytes": 59341455752,
+          "prefill_seconds": 203.08
+        },
+        "touched": {
+          "chunks": 38,
+          "model_and_cache_s": 37.250833,
+          "scheduler_s": 38.369723
+        },
+        "followup": {
+          "input": 262179,
+          "cached": 260096,
+          "prefill_tps": 521.59,
+          "decode_tps": 51.08,
+          "first_s": 4.384522792010102,
+          "complete_s": 5.918619792035315,
+          "output_tokens": 85,
+          "prompt_sha256": "23326c995320ae5d4683d93786d922af79479a0c22ab7e32a59931b5f8a656ac",
+          "output_ids_sha256": "5967bbbe3e9d56c20a3ff66a75e2acc9c9d4572eefdb11ff22f86d25592cabfa",
+          "grade": {
+            "passed": true,
+            "reason": null
+          },
+          "finish": "stop",
+          "effort_in_prompt": true,
+          "matches_reference": true,
+          "peak_sampled_process_bytes": 59662992064
+        }
+      }
+    }
+  },
+  "snapshot_manifest_hashes": {
+    "end": {
+      "position": 262143,
+      "canonical_manifest_sha256": "fc23fe11265f9a808398fbb8f0f9cce7c40540b7fec31658e09d216578535ed6",
+      "matches": true,
+      "interpretation": "SHA-256 of the normalized snapshot manifest, including per-array hashes and cache metadata, not a direct hash of one concatenated tensor."
+    },
+    "aligned": {
+      "position": 260096,
+      "canonical_manifest_sha256": "20c51a66b12a559d76d599e75d8e554666248d79ee90b86313c7c36b3eca8b57",
+      "matches": true,
+      "interpretation": "SHA-256 of the normalized snapshot manifest, including per-array hashes and cache metadata, not a direct hash of one concatenated tensor."
+    }
+  },
+  "pooled": {
+    "release": {
+      "prefill_tok_s": 1241.094593315027,
+      "mean_prefill_seconds": 211.22
+    },
+    "candidate": {
+      "prefill_tok_s": 1289.5393167228274,
+      "mean_prefill_seconds": 203.28500000000003
+    },
+    "gain_percent": 3.9033868706495722
+  },
+  "pairs": [
+    {
+      "mode": "state",
+      "order": [
+        "release",
+        "candidate"
+      ],
+      "prefill_seconds_saved": 1.579999999999984,
+      "first_token_seconds_saved": 1.5627021670225076,
+      "completion_seconds_saved": 0.8758615420083515
+    },
+    {
+      "mode": "reverse",
+      "order": [
+        "candidate",
+        "release"
+      ],
+      "prefill_seconds_saved": 14.289999999999992,
+      "first_token_seconds_saved": 14.306736042024568,
+      "completion_seconds_saved": 14.635671750002075
+    }
+  ],
+  "limitations": "One retrieval task and seed. Output IDs and the recorded snapshot manifest matched for the compared state. This does not establish parity on all inputs or a general cache-hit speed gain.",
+  "conservative_qualified": true
+}

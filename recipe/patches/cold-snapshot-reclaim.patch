@@ -27,7 +27,7 @@
                      )
                  # Check the predicted peak before submitting work to Metal.
                  n_to_process, gathered_core = Scheduler._guard_prefill_chunk_route(
-@@ -4950,6 +4961,7 @@
+@@ -4950,11 +4961,13 @@
                      (
                          4096 <= logical_length <= 16385
                          or (81920 < logical_length <= 262144 and n_to_process == 2048)
@@ -35,3 +35,65 @@
                      ) and native_chunks
                      and vlm_embeds is None and not boundary_enabled
                  )
+                 scope = uncached_prefill_tokens.set(logical_length)
+-                from omlx.prefill_progress import fresh_short_global_prefill
++                from omlx.prefill_progress import fresh_short_global_prefill, fresh_mid_global_prefill
++                mid_scope = fresh_mid_global_prefill.set(fresh_snapshot and n_tokens == 262144)
+                 short_scope = fresh_short_global_prefill.set(
+                     4096 <= logical_length < 16384 and native_chunks
+                     and vlm_embeds is None and not boundary_enabled
+@@ -4976,6 +4989,7 @@
+                 finally:
+                     terminal_kv_only.reset(terminal_scope)
+                     cache_only_prefill.reset(cache_scope)
++                    fresh_mid_global_prefill.reset(mid_scope)
+                     fresh_short_global_prefill.reset(short_scope)
+                     uncached_prefill_tokens.reset(scope)
+                     fresh_controller_prefill.reset(controller_scope)
+--- a/omlx/prefill_progress.py
++++ b/omlx/prefill_progress.py
+@@ -25,6 +25,7 @@
+ weighted_gate_prefill = ContextVar("weighted_gate_prefill", default=False)
+ uncached_prefill_tokens = ContextVar("uncached_prefill_tokens", default=0)
+ fresh_short_global_prefill = ContextVar("fresh_short_global_prefill", default=False)
++fresh_mid_global_prefill = ContextVar("fresh_mid_global_prefill", default=False)
+ cache_only_prefill = ContextVar("cache_only_prefill", default=False)
+ # Private 64K DFlash2 chunks whose final-layer post state will be overwritten.
+ terminal_kv_only = ContextVar("terminal_kv_only", default=False)
+--- a/omlx/patches/inkling2/kernels.py
++++ b/omlx/patches/inkling2/kernels.py
+@@ -916,6 +916,13 @@
+     if native_prefill_cache and 512 <= length <= 2048 and k.shape[2] < 16383:
+         from omlx.prefill_progress import fresh_short_global_prefill
+         short_global = fresh_short_global_prefill.get()
++        if not short_global and length == 2048 and k.shape[2] in (2048, 4096, 6144, 8192, 10240, 12288):
++            from omlx.prefill_progress import fresh_mid_global_prefill, uncached_prefill_tokens
++            short_global = (
++                fresh_mid_global_prefill.get() and 196608 < uncached_prefill_tokens.get() <= 262144
++                and os.environ.get("INKLING_SEPARATE_SINK_TILE", "1") == "1"
++                and os.environ.get("INKLING_SKIP_EMPTY_TILES") != "1"
++            )
+     if ragged_global:
+         from omlx.prefill_progress import uncached_prefill_tokens
+         ragged_global = uncached_prefill_tokens.get() == k.shape[2] + 1
+@@ -981,11 +988,18 @@
+                 upper_global
+                 and 81920 < k.shape[2] <= uncached_prefill_tokens.get()
+             )
++            from omlx.prefill_progress import fresh_mid_global_prefill
++            mid_tiles = (
++                fresh_mid_global_prefill.get() and split_sink and length == 2048
++                and 18432 <= k.shape[2] <= 81920 and k.shape[2] % 2048 == 0
++                and rel.dtype == sink.dtype == mx.bfloat16
++                and os.environ.get("INKLING_SKIP_EMPTY_TILES") != "1"
++            )
+             return attend_with_reference_tail(
+                 q, k, v, rel, sink,
+-                skip_empty=long_tiles or os.environ.get("INKLING_SKIP_EMPTY_TILES") == "1",
++                skip_empty=long_tiles or mid_tiles or os.environ.get("INKLING_SKIP_EMPTY_TILES") == "1",
+                 split_sink=split_sink,
+-                stagger_query_loads=long_tiles and length == 2048,
++                stagger_query_loads=(long_tiles or mid_tiles) and length == 2048,
+             )
+     if q.dtype == mx.bfloat16 and _use_flash(length, window):
+         return flash_banded_attention(
