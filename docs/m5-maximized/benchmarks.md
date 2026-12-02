@@ -191,6 +191,22 @@ The snapshot run began with an empty cache. The independent reference ran the id
 
 The snapshot server reached a cumulative process high-water mark of 57.41 GiB across the cold prompt and followup. The paged RAM server reached 88.89 GiB across its session. These high-water figures are distinct from sampled process peaks. The corrected 4K suite also checked matching repeats, followups, an earlier boundary, and changed prefixes against fresh output. These tests cover the measured requests and seed. [Measurements](last-prompt-cache.json)
 
+## Snapshot reclaim under memory pressure
+
+With `--last-prompt-cache`, eligible fresh DFlash2 prompts can release sufficient idle Metal buffers before prefill eviction. The existing memory limits and fallback remain active.
+
+| 24,632-token followup | Cached tokens | First token | Complete answer |
+| --- | ---: | ---: | ---: |
+| Candidate, first | 22,528 | 1.88 s | 3.20 s |
+| Previous | 0 | 14.29 s | 15.60 s |
+| Candidate, second | 22,528 | 1.95 s | 3.26 s |
+
+Each run started a fresh server, used a short unrelated warmup, and sent the same 24,577-token cold structured request and followup. The runs used the official target weights, DFlash2 depth three, effort 0.99, temperature 1.0 and seed 20261205. Both candidate runs retained a usable aligned snapshot under the observed memory pressure. The previous run retried prefill and did not reuse a boundary. All cold answers matched across 289 token IDs. All followup answers matched across 136 token IDs. Every answer passed.
+
+Cold prefill ranged from 1,912.19 to 2,216.31 tok/s across the three runs. This test does not compare two cache hits or establish a general cold-prefill or decode gain.
+
+A separate 256K retrieval run reached 1,278.96 cold prefill tok/s on 262,144 input tokens. The 262,179-token follow-up restored 260,096 tokens, reached its first token in 4.35 seconds and finished in 5.86 seconds. Both answers matched the reference sequences of 288 and 85 tokens. Memory pressure did not trigger reclaim in this run. [Run data](snapshot-cold-reclaim.json)
+
 ## Two-bank global decode attention at 256K
 
 One uncached 262,144-token coding request ran on each profile. The M5 Max had 40 GPU cores and 128 GB of unified memory. Both runs used the official target weights, DFlash2, maximum reasoning effort, temperature 1.0, and the same seed. Each used a fresh server and an unrelated short warmup. The candidate ran first.

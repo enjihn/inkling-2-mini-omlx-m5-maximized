@@ -213,7 +213,7 @@ def serve(port, trace, *, prefix_cache=False, ram_prefix_cache=False, auto_decod
             patches.append("fused-controller-inputs-084")
             patches.append("long-controller-inputs")
         if last_prompt_cache:
-            patches.append("endpoint-snapshot")
+            patches.extend(("endpoint-snapshot", "cold-snapshot-reclaim"))
         if (
             two_bank_global_decode and dflash2_draft is not None and not no_mtp
             and not (scoped_metal_prefill or compact_draft_index or wide_verify

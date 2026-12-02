@@ -1,0 +1,178 @@
+{
+  "title": "Last-prompt snapshot reclaim under observed memory pressure",
+  "base_revision": "ed4ea7cd68cc5011ce74089dd209921bf5213797",
+  "candidate_patch_sha256": "99379b1b8dc088a855f4e61fdecf1ab854d67e38579e33127672de93923b4628",
+  "scope": "Fresh singleton cacheable text prompts with --last-prompt-cache and DFlash2. Reclaim sufficient idle Metal buffers before a private prefill eviction. Existing memory limits and eviction fallback remain active.",
+  "settings": {
+    "device": "40-core M5 Max, 128 GB unified memory",
+    "target": "official native target weights",
+    "draft": "DFlash2, fixed depth 3",
+    "reasoning_effort": 0.99,
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "top_k": 0,
+    "seed": 20261205,
+    "concurrency": 1,
+    "cache": "last-prompt RAM snapshot"
+  },
+  "method": "Each run starts a fresh server and sends a short unrelated warmup, a 24577-token cold structured request and a natural 24632-token followup. Candidate ran first, then control, then candidate. Timings reflect observed system memory pressure.",
+  "runs": [
+    {
+      "arm": "candidate-first",
+      "cold": {
+        "input": 24577,
+        "cached": 0,
+        "ids_sha256": "ae2c2f3e739360dc7a0491860831a8f44b49eb553cf108d3212253fb3eef1864",
+        "output": 289,
+        "grade": {
+          "passed": true,
+          "reason": null
+        },
+        "finish": "stop",
+        "prefill_tps": 1912.19,
+        "decode_tps": 97.02,
+        "ttft_s": 12.987984292034525,
+        "wall_s": 15.85739358398132,
+        "peak_sampled_bytes": 53193212152
+      },
+      "followup": {
+        "input": 24632,
+        "cached": 22528,
+        "ids_sha256": "d1587207a8ed1396da22eb0fe6352be356ad7f69bed32e5ae72395901163c333",
+        "output": 136,
+        "grade": {
+          "passed": true,
+          "reason": null
+        },
+        "finish": "stop",
+        "prefill_tps": 1206.39,
+        "decode_tps": 94.71,
+        "ttft_s": 1.8768011660431512,
+        "wall_s": 3.2041989160352387,
+        "peak_sampled_bytes": 26500743608
+      },
+      "proactive_reclaims": 7,
+      "prefill_eviction_retries": 0,
+      "aligned_hit": true,
+      "matched_prior_ids": true
+    },
+    {
+      "arm": "control",
+      "cold": {
+        "input": 24577,
+        "cached": 0,
+        "ids_sha256": "ae2c2f3e739360dc7a0491860831a8f44b49eb553cf108d3212253fb3eef1864",
+        "output": 289,
+        "grade": {
+          "passed": true,
+          "reason": null
+        },
+        "finish": "stop",
+        "prefill_tps": 2154.63,
+        "decode_tps": 100.06,
+        "ttft_s": 11.56884929194348,
+        "wall_s": 14.319475333963055,
+        "peak_sampled_bytes": 53605237008
+      },
+      "followup": {
+        "input": 24632,
+        "cached": 0,
+        "ids_sha256": "d1587207a8ed1396da22eb0fe6352be356ad7f69bed32e5ae72395901163c333",
+        "output": 136,
+        "grade": {
+          "passed": true,
+          "reason": null
+        },
+        "finish": "stop",
+        "prefill_tps": 1744.53,
+        "decode_tps": 93.36,
+        "ttft_s": 14.2851434579934,
+        "wall_s": 15.600266582972836,
+        "peak_sampled_bytes": 44253102376
+      },
+      "proactive_reclaims": 0,
+      "prefill_eviction_retries": 2,
+      "aligned_hit": false,
+      "matched_prior_ids": true
+    },
+    {
+      "arm": "candidate-second",
+      "cold": {
+        "input": 24577,
+        "cached": 0,
+        "ids_sha256": "ae2c2f3e739360dc7a0491860831a8f44b49eb553cf108d3212253fb3eef1864",
+        "output": 289,
+        "grade": {
+          "passed": true,
+          "reason": null
+        },
+        "finish": "stop",
+        "prefill_tps": 2216.31,
+        "decode_tps": 97.22,
+        "ttft_s": 11.22396720899269,
+        "wall_s": 14.08843862498179,
+        "peak_sampled_bytes": 53604401472
+      },
+      "followup": {
+        "input": 24632,
+        "cached": 22528,
+        "ids_sha256": "d1587207a8ed1396da22eb0fe6352be356ad7f69bed32e5ae72395901163c333",
+        "output": 136,
+        "grade": {
+          "passed": true,
+          "reason": null
+        },
+        "finish": "stop",
+        "prefill_tps": 1177.25,
+        "decode_tps": 94.13,
+        "ttft_s": 1.9491546250064857,
+        "wall_s": 3.258548667014111,
+        "peak_sampled_bytes": 26478117232
+      },
+      "proactive_reclaims": 5,
+      "prefill_eviction_retries": 0,
+      "aligned_hit": true,
+      "matched_prior_ids": true
+    }
+  ],
+  "limitations": "Stock followup had no cache hit. This does not compare two cache hits or establish a universal cold-prefill or decode improvement.",
+  "native_256k_retrieval_check": {
+    "conditions": "One fresh server with last-prompt caching. Same sampling configuration. This run did not trigger idle-buffer reclaim. There was no paired control.",
+    "cold": {
+      "input": 262144,
+      "cached": 0,
+      "prefill_tps": 1278.96,
+      "decode_tps": 47.68,
+      "first_s": 205.3359215829987,
+      "complete_s": 211.2404354159953,
+      "output_tokens": 288,
+      "prompt_sha256": "1bfdf1f2a6d9f66aa2acf1d15f5cbfcc2e20fdc2690f527dda05b101effb7f7c",
+      "output_ids_sha256": "9b2e242d4716d09795bc67faee21fcc3cdb378da1275e50383f6883c5121b5ed",
+      "grade": {
+        "passed": true,
+        "reason": null
+      },
+      "finish": "stop",
+      "effort_in_prompt": true,
+      "matches_reference": true
+    },
+    "followup": {
+      "input": 262179,
+      "cached": 260096,
+      "prefill_tps": 525.84,
+      "decode_tps": 51.89,
+      "first_s": 4.348945583973546,
+      "complete_s": 5.857229500019457,
+      "output_tokens": 85,
+      "prompt_sha256": "23326c995320ae5d4683d93786d922af79479a0c22ab7e32a59931b5f8a656ac",
+      "output_ids_sha256": "5967bbbe3e9d56c20a3ff66a75e2acc9c9d4572eefdb11ff22f86d25592cabfa",
+      "grade": {
+        "passed": true,
+        "reason": null
+      },
+      "finish": "stop",
+      "effort_in_prompt": true,
+      "matches_reference": true
+    }
+  }
+}

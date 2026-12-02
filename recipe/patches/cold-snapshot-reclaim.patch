@@ -1,0 +1,29 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4756,6 +4756,14 @@
+                 and tuple(drafter.target_layer_ids) == (5, 23, 41, 48)
+                 and not drafter.scope_uids and callable(getattr(drafter.model, "can_index", None))
+             )
++        fresh_snapshot = (
++            existing_cache is None and base_size == 0 and len(request.prompt_token_ids) == n_tokens
++            and not request.cached_tokens and not getattr(request, "_inkling_reused_aligned", False)
++            and vlm_embeds is None and not boundary_enabled and system_at is None and tail_at is None
++            and not request.prefill_eviction_retries and not request.prefill_offload_pauses
++            and self.config.max_num_seqs == 1 and not self._prefill_shares_memory(request.request_id)
++            and eligible_drafter(self, request, _block_drafter_for(self.model)) is not None
++        )
+         repair_until = 0
+         while input_arr.shape[1] > 0:
+             _trace_chunk_start = time.perf_counter()
+@@ -4806,7 +4814,10 @@
+                         loop_label="external",
+                         kv_len=cache_tokens,
+                         gathered_core=gathered_core,
+-                        reclaim_private_pool=0 < processed_tokens < repair_until,
++                        reclaim_private_pool=(
++                            0 < processed_tokens < repair_until
++                            or (fresh_snapshot and processed_tokens > 0 and n_to_process == 2048)
++                        ),
+                     )
+                 # Check the predicted peak before submitting work to Metal.
+                 n_to_process, gathered_core = Scheduler._guard_prefill_chunk_route(

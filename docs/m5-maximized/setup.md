@@ -92,7 +92,7 @@ Start the standard DFlash2 profile with the optional snapshot cache.
 ./recipe/serve --last-prompt-cache
 ```
 
-The cache keeps the latest eligible text prompt's endpoint and an earlier aligned boundary in memory. It applies to one request at a time and lasts for the server session. Matching followups can reuse a boundary. Start a new server for an empty cache. The snapshot uses additional unified memory. [Measured 256K followup](benchmarks.md#last-prompt-ram-snapshot)
+The cache keeps the latest eligible text prompt's endpoint and an earlier aligned boundary in memory. It applies to one request at a time and lasts for the server session. Matching followups can reuse a boundary. Start a new server for an empty cache. The snapshot uses additional unified memory. [Measured 256K followup](benchmarks.md#last-prompt-ram-snapshot) For eligible fresh prompts, the server can release sufficient idle Metal buffers before prefill eviction. Existing memory limits and the eviction fallback remain active. [Reclaim test](benchmarks.md#snapshot-reclaim-under-memory-pressure)
 
 To repeat the measured 256K retrieval, keep the server running and create the two requests in a second terminal. The assistant message below is the actual answer from the first request in the recorded run. The followup uses that exact answer and user message.
 
