@@ -138,3 +138,18 @@ Each pair shows the previous default followed by the new one. Both profiles ran 
 The complete responses matched all 155 and 123 reference tokens, respectively. A separate replay compared all eight global-attention visits on the 98,303-token prompt. All 88,031,232 BF16 values matched across the actual final chunk and a 1,536-row slice. The first target logits and four draft captures also matched. [Measurements and conditions](near-full-final-prefill.json)
 
 Use `retrieval-98303` or `retrieval-261633` with the [fixture generator](fixture.py) to repeat these requests.
+
+## Last-prompt RAM snapshot
+
+The optional `--last-prompt-cache` mode keeps the last prompt endpoint and an earlier aligned boundary in RAM for the current server session. A matching followup can reuse the compatible boundary. The comparison below uses one 262,144-token retrieval prompt and a followup on a 40-core M5 Max with 128 GB, the official target, DFlash2, effort 0.99, and temperature 1.0. Each test used one request at a time.
+
+| Followup | Cached tokens | First token | Complete answer |
+| --- | ---: | ---: | ---: |
+| Last-prompt snapshot | 260,096 | 4.37 s | 6.01 s |
+| Fresh reference | 0 | 269.71 s | 271.83 s |
+| Earlier paged RAM cache, 32 GiB limit | 262,143 | 16.39 s | 19.13 s |
+| Earlier disk cache | 262,143 | 14.59 s | 17.10 s |
+
+The snapshot run began with an empty cache. The independent reference ran the identical followup on a fresh server. Both returned the expected seals and all 85 generated token IDs matched. The paged RAM and disk results came from separate sessions. The RAM cache held 29.23 GiB, including warmup entries. Its test experienced system swap and memory pressure.
+
+The snapshot server reached a cumulative process high-water mark of 57.41 GiB across the cold prompt and followup. The paged RAM server reached 88.89 GiB across its session. These high-water figures are distinct from sampled process peaks. The corrected 4K suite also checked matching repeats, followups, an earlier boundary, and changed prefixes against fresh output. These tests cover the measured requests and seed. [Measurements](last-prompt-cache.json)

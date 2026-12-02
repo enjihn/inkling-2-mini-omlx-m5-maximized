@@ -54,6 +54,39 @@ The standard DFlash2 profile skips unused final-layer work on eligible full chun
 
 The default profile includes fused controller inputs. Use `--no-fused-controller-inputs` for a comparison with that optimization disabled. Use `./recipe/serve --help` for the rest of the options. [Kernel behavior](implementation.md)
 
+## Last-prompt RAM snapshot
+
+Start the standard DFlash2 profile with the optional snapshot cache.
+
+```sh
+./recipe/serve --last-prompt-cache
+```
+
+The cache keeps the latest eligible text prompt's endpoint and an earlier aligned boundary in memory. It applies to one request at a time and lasts for the server session. Matching followups can reuse a boundary. Start a new server for an empty cache. The snapshot uses additional unified memory. [Measured 256K followup](benchmarks.md#last-prompt-ram-snapshot)
+
+To repeat the measured 256K retrieval, keep the server running and create the two requests in a second terminal. The assistant message below is the actual answer from the first request in the recorded run. The followup uses that exact answer and user message.
+
+```sh
+python3 docs/m5-maximized/fixture.py retrieval > /tmp/inkling-retrieval.json
+curl -fsSN http://127.0.0.1:18082/v1/chat/completions \
+  -H 'Content-Type: application/json' --data-binary @/tmp/inkling-retrieval.json
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+request = json.loads(Path('/tmp/inkling-retrieval.json').read_text())
+request['messages'].extend([
+    {'role': 'assistant', 'content': '[569467, 215769, 730195]'},
+    {'role': 'user', 'content': 'Repeat the three seal numbers in the same order. Return only the JSON array.'},
+])
+Path('/tmp/inkling-followup.json').write_text(json.dumps(request))
+PY
+curl -fsSN http://127.0.0.1:18082/v1/chat/completions \
+  -H 'Content-Type: application/json' --data-binary @/tmp/inkling-followup.json
+```
+
+The recorded cold prompt used 262,144 input tokens. The followup used 262,179, with 260,096 reused from the aligned boundary. A fresh-server reference reused zero. The snapshot and reference each returned the expected array. Their 85 generated tokens matched. [Results](benchmarks.md#last-prompt-ram-snapshot)
+
 ## Memory at long context
 
 The first release’s two 256K fixtures used 64.71 and 66.63 GiB of sampled peak server memory. Peak system footprint reached 115.10 and 117.41 GiB on a 128 GB machine. Other processes, input length, draft mode, and prompt cache settings affect available headroom. The figures describe complete requests at one concurrency level. [Per-request measurements](benchmarks.md)

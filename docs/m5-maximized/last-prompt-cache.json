@@ -1,0 +1,205 @@
+{
+  "candidate_revision": "recipe-2026-12-01.9",
+  "status": "qualified on the measured 256K followup and 4K suite",
+  "conditions": {
+    "machine": "40-core M5 Max with 128 GB",
+    "model": "official Inkling 2 Mini target",
+    "draft": "DFlash2",
+    "reasoning_effort": 0.99,
+    "temperature": 1.0,
+    "seed": 20261205,
+    "concurrency": 1
+  },
+  "method": "Retain the last prompt endpoint and one earlier aligned boundary. Select a matching boundary for the next request; reuse remains confined to this server session.",
+  "4k": {
+    "cold": {
+      "prompt_tokens": 4096,
+      "cached_tokens": 0,
+      "ttft_s": 1.9999999169958755,
+      "complete_s": 3.2232702919864096,
+      "generated_tokens": 145,
+      "output_sha256": "8219d62e8fef484d33bf9ef54365358ef29bb423b19b2a49e4af00ff478a5247",
+      "passed": true,
+      "sampled_peak_bytes": 23230497160
+    },
+    "followup": {
+      "prompt_tokens": 4131,
+      "cached_tokens": 2048,
+      "ttft_s": 1.2462774160085246,
+      "complete_s": 2.5924672079854645,
+      "generated_tokens": 146,
+      "output_sha256": "2cdf8abc7fc230fb1e4f4fb1c3b69f0479f7ab2b12cdb913fe03db7a0e92eb60",
+      "passed": true,
+      "sampled_peak_bytes": 23302013536
+    },
+    "same_followup": {
+      "prompt_tokens": 4131,
+      "cached_tokens": 4130,
+      "ttft_s": 0.18686554103624076,
+      "complete_s": 1.512983874999918,
+      "generated_tokens": 146,
+      "output_sha256": "2cdf8abc7fc230fb1e4f4fb1c3b69f0479f7ab2b12cdb913fe03db7a0e92eb60",
+      "passed": true,
+      "sampled_peak_bytes": 23464837728
+    },
+    "earlier_boundary": {
+      "prompt_tokens": 4096,
+      "cached_tokens": 0,
+      "ttft_s": 2.5641965830000117,
+      "complete_s": 3.824531875026878,
+      "generated_tokens": 145,
+      "output_sha256": "8219d62e8fef484d33bf9ef54365358ef29bb423b19b2a49e4af00ff478a5247",
+      "passed": true,
+      "sampled_peak_bytes": 60685058728
+    },
+    "exact_repeat": {
+      "prompt_tokens": 4096,
+      "cached_tokens": 4095,
+      "ttft_s": 0.19196183298481628,
+      "complete_s": 1.5092340830015019,
+      "generated_tokens": 145,
+      "output_sha256": "8219d62e8fef484d33bf9ef54365358ef29bb423b19b2a49e4af00ff478a5247",
+      "passed": true,
+      "sampled_peak_bytes": 23185015464
+    },
+    "changed_prefix": {
+      "prompt_tokens": 4096,
+      "cached_tokens": 0,
+      "ttft_s": 2.3237023330293596,
+      "complete_s": 3.212940833007451,
+      "generated_tokens": 114,
+      "output_sha256": "ee2838c2ac7cc11132d833a31e0970d17af7658dd7db9f7c2f67f2221aec8d66",
+      "passed": true,
+      "sampled_peak_bytes": 40575500968
+    },
+    "fresh_followup": {
+      "prompt_tokens": 4131,
+      "cached_tokens": 0,
+      "ttft_s": 2.445343416999094,
+      "complete_s": 3.886383000004571,
+      "generated_tokens": 146,
+      "output_sha256": "2cdf8abc7fc230fb1e4f4fb1c3b69f0479f7ab2b12cdb913fe03db7a0e92eb60",
+      "passed": true,
+      "sampled_peak_bytes": 54622290600
+    }
+  },
+  "short_reference_token_ids_match": true,
+  "256k_snapshot": {
+    "cold": {
+      "prompt_sha256": "1bfdf1f2a6d9f66aa2acf1d15f5cbfcc2e20fdc2690f527dda05b101effb7f7c",
+      "prompt_tokens": 262144,
+      "cached_tokens": 0,
+      "ttft_s": 215.92883925000206,
+      "complete_s": 222.39359154197155,
+      "sampled_peak_bytes": 58783138160,
+      "passed": true,
+      "finish": "stop"
+    },
+    "followup": {
+      "prompt_sha256": "23326c995320ae5d4683d93786d922af79479a0c22ab7e32a59931b5f8a656ac",
+      "prompt_tokens": 262179,
+      "cached_tokens": 260096,
+      "ttft_s": 4.369187457952648,
+      "complete_s": 6.011356457951479,
+      "sampled_peak_bytes": 59966358208,
+      "passed": true,
+      "finish": "stop"
+    },
+    "fresh_followup": {
+      "prompt_sha256": "23326c995320ae5d4683d93786d922af79479a0c22ab7e32a59931b5f8a656ac",
+      "prompt_tokens": 262179,
+      "cached_tokens": 0,
+      "ttft_s": 269.7131199170253,
+      "complete_s": 271.8271053750068,
+      "sampled_peak_bytes": 61272031672,
+      "passed": true,
+      "finish": "stop",
+      "reference": "plain c575d53, separate server"
+    },
+    "followup_reference_exact": true,
+    "candidate_process_high_water_bytes": 61639672176
+  },
+  "256k_paged_ram32": {
+    "cold_ttft_s": 324.818826792005,
+    "followup_ttft_s": 16.389877250010613,
+    "cold_usage": {
+      "prompt_tokens": 262144,
+      "completion_tokens": 136,
+      "total_tokens": 262280,
+      "input_tokens": 262144,
+      "output_tokens": 136,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 118
+      },
+      "time_to_first_token": 324.43,
+      "time_to_first_visible_token": 324.58,
+      "total_time": 327.25,
+      "prompt_eval_duration": 324.43,
+      "generation_duration": 2.81,
+      "prompt_tokens_per_second": 808.01,
+      "generation_tokens_per_second": 48.35
+    },
+    "followup_usage": {
+      "prompt_tokens": 262179,
+      "completion_tokens": 144,
+      "total_tokens": 262323,
+      "input_tokens": 262179,
+      "output_tokens": 144,
+      "prompt_tokens_details": {
+        "cached_tokens": 262143
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 126
+      },
+      "time_to_first_token": 15.96,
+      "time_to_first_visible_token": 16.11,
+      "total_time": 18.85,
+      "prompt_eval_duration": 15.96,
+      "generation_duration": 2.89,
+      "prompt_tokens_per_second": 2.26,
+      "generation_tokens_per_second": 49.82
+    },
+    "resident_cache_bytes": 31382962176,
+    "cache_limit_bytes": 34359738368,
+    "process_high_water_bytes": 95446792256,
+    "sampled_peak_bytes": 90339007736,
+    "swap_first_last": [
+      "total = 6144.00M  used = 5113.06M  free = 1030.94M  (encrypted)",
+      "total = 25600.00M  used = 24603.44M  free = 996.56M  (encrypted)"
+    ],
+    "pressure_levels": [
+      1,
+      2
+    ],
+    "note": "Separate run; 32 GiB RAM cache with disk backing. Swap and memory pressure are system observations.",
+    "followup_complete_s": 19.13057124998886
+  },
+  "historical_disk_followup": {
+    "prompt_tokens": 262179,
+    "cached_tokens": 262143,
+    "ttft_s": 14.591164291021414,
+    "complete_s": 17.09864170802757,
+    "sampled_peak_bytes": 40777566160,
+    "passed": true
+  },
+  "historical_mtplx_followup": {
+    "prompt_tokens": 262284,
+    "cached_tokens": 262265,
+    "ttft_s": 1.09722504200181,
+    "complete_s": 3.1092834580340423,
+    "sampled_peak_bytes": 34432631296,
+    "passed": true
+  },
+  "limits": [
+    "One request for each listed condition. The candidate cold and followup share a session; the fresh reference uses a separate server.",
+    "The MTPLX followup reused a different prefix length.",
+    "Sampled process peak and process high-water are different measurements.",
+    "Exact output comparison applies only to the tested prompt and sampling seed."
+  ],
+  "source_baseline": "c575d53c45f613a6f4ddb022b4459cddc7c54d40",
+  "cache_module_sha256": "23a3da56f9f877d5fb67783a348f2a21418f2169bb0c7a4398daa69494531183",
+  "cache_patch_sha256": "609618e1f8dbb8a650cefd23b04a063fa4fd0a6bdce33af46c07c699c9bc1ee7"
+}

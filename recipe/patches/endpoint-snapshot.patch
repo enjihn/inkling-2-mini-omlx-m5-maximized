@@ -1,0 +1,132 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -59,6 +59,8 @@
+ from .cache.observability import BoundarySnapshotDiagnostics, CacheRateTracker
+ from .cache.paged_cache import PagedCacheManager
+ from .cache.pooling_delta import compact_pooling_cache_snapshot
++from inkling_last_prompt import LastPrompt, eligible_drafter
++
+ from .cache.prefix_cache import (
+     _RESTORE_POOL_FLUSH_BYTES,
+     BlockAwarePrefixCache,
+@@ -2631,6 +2633,7 @@
+         # the front of the queue for a relevant in-flight store without
+         # blocking the scheduler step that continues existing decode/prefill.
+         self._cache_freshness_waits: dict[str, _CacheFreshnessWait] = {}
++        self._inkling_last_prompt: LastPrompt | None = None
+         self._prefix_cache_prepared: set[str] = set()
+ 
+         # Mapping between our request IDs and BatchGenerator UIDs
+@@ -4466,9 +4469,19 @@
+         from contextlib import ExitStack
+ 
+         with ExitStack() as pool_scope:
+-            return self._external_prefill_with_pool_scope(
++            cache, tail = self._external_prefill_with_pool_scope(
+                 request, tokens, existing_cache, vlm_embeds, pool_scope
+             )
++        drafter = eligible_drafter(self, request, _block_drafter_for(self.model))
++        if vlm_embeds is None and drafter is not None:
++            saved = LastPrompt.capture(request, cache, drafter)
++            if saved is not None:
++                saved.attach_aligned(getattr(request, "_inkling_aligned_boundary", None))
++                request._inkling_aligned_boundary = None
++                self._inkling_last_prompt = saved
++                logger.info("Retained final prompt boundary: %d tokens, %d draft rows",
++                            len(saved.tokens), saved.raw_taps.shape[1])
++        return cache, tail
+ 
+     def _external_prefill_with_pool_scope(
+         self,
+@@ -4697,6 +4710,13 @@
+             and vlm_embeds is None and not boundary_enabled and self._prefill_memory_guard
+             and self._memory_limit_bytes > 0
+         )
++        # Replay an aligned native prefix with the same weighted expert arithmetic.
++        if (not retain_prefill_pool and getattr(request, "_inkling_reused_aligned", False)
++                and 4096 <= len(request.prompt_token_ids) <= 24577
++                and self._prefill_memory_guard and self._memory_limit_bytes > 0):
++            from .prefill_progress import weighted_gate_prefill
++            gate = weighted_gate_prefill.set(True)
++            pool_scope.callback(weighted_gate_prefill.reset, gate)
+         if retain_prefill_pool:
+             previous_limit = mx.set_cache_limit(32 * 1024 ** 3)
+             pool_scope.callback(mx.set_cache_limit, previous_limit)
+@@ -4913,18 +4933,30 @@
+                     model_kwargs,
+                     first_chunk=processed_tokens == 0,
+                 )
++                if (remaining == n_to_process and chunk_start > 0 and chunk_start % 2048 == 0
++                        and request.vlm_inputs_embeds is None and not request.vlm_extra_keys_for_cache
++                        and not request.memory_requeues and not request.prefill_eviction_retries
++                        and not request.prefill_offload_pauses and chunk_start >= repair_until):
++                    draft = eligible_drafter(self, request, _block_drafter_for(self.model))
++                    if draft is not None:
++                        request._inkling_aligned_boundary = LastPrompt.capture(
++                            request, prompt_cache, draft, end=chunk_start
++                        )
++                reused_aligned = getattr(request, "_inkling_reused_aligned", False)
++                logical_length = len(request.prompt_token_ids) if reused_aligned else n_tokens
++                native_chunks = (existing_cache is None and base_size == 0) or reused_aligned
+                 _bind_prefill_prompt_ids(self.model, request)
+                 controller_scope = fresh_controller_prefill.set(
+                     (
+-                        4096 <= n_tokens <= 16385
+-                        or (81920 < n_tokens <= 262144 and n_to_process == 2048)
+-                    ) and existing_cache is None and base_size == 0
++                        4096 <= logical_length <= 16385
++                        or (81920 < logical_length <= 262144 and n_to_process == 2048)
++                    ) and native_chunks
+                     and vlm_embeds is None and not boundary_enabled
+                 )
+-                scope = uncached_prefill_tokens.set(n_tokens)
++                scope = uncached_prefill_tokens.set(logical_length)
+                 from omlx.prefill_progress import fresh_short_global_prefill
+                 short_scope = fresh_short_global_prefill.set(
+-                    4096 <= n_tokens < 16384 and existing_cache is None and base_size == 0
++                    4096 <= logical_length < 16384 and native_chunks
+                     and vlm_embeds is None and not boundary_enabled
+                 )
+                 skip_terminal = (
+@@ -11725,8 +11757,14 @@
+             if not _request_count(request, "memory_requeues"):
+                 request.pending_prefix_cache_tokens = request.cached_tokens
+         else:
+-            # No paged SSD cache configured - process all tokens
+             request.remaining_tokens = request.prompt_token_ids
++            saved = self._inkling_last_prompt
++            self._inkling_last_prompt = None
++            if saved is not None:
++                drafter = eligible_drafter(self, request, _block_drafter_for(self.model))
++                if drafter is not None and saved.restore(request, drafter):
++                    logger.info("Restored final prompt boundary: %d tokens, %d remaining",
++                                request.cached_tokens, len(request.remaining_tokens))
+ 
+         # Lightning-MTP has a small prompt-history cache separate from the
+         # backbone KV restored above.  Bind an exact cache-boundary sidecar (when
+@@ -11838,10 +11876,16 @@
+         # _preflight_memory_check runs after lookup with the final cache state.
+         if self.block_aware_cache is None:
+             request.remaining_tokens = request.prompt_token_ids
++            saved = self._inkling_last_prompt
++            estimate = request.cached_tokens or 0
++            if saved is not None:
++                boundary = saved.select(request, eligible_drafter(self, request, _block_drafter_for(self.model)))
++                if boundary is not None:
++                    estimate = len(boundary.tokens)
+             try:
+                 self.preflight_or_raise(
+                     num_prompt_tokens=request.num_prompt_tokens,
+-                    cached_tokens=request.cached_tokens or 0,
++                    cached_tokens=estimate,
+                     request_id=request.request_id,
+                 )
+             except Exception:
+@@ -16638,6 +16682,7 @@
+ 
+     def reset(self) -> None:
+         """Reset the scheduler state."""
++        self._inkling_last_prompt = None
+         _mtp_priming.clear_owned(getattr(self, "model", None))
+         with suppress(Exception):
+             get_decode_activity().remove(self._decode_activity_key)

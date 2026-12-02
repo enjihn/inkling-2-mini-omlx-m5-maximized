@@ -36,6 +36,8 @@ curl -fsS http://127.0.0.1:18082/v1/chat/completions \
 
 Look for `42` in `choices[0].message.content` and `stop` in `choices[0].finish_reason`. The output limit counts both reasoning and final-answer tokens.
 
+The optional last-prompt RAM snapshot returned a 256K followup's first token in 4.37 seconds. An independent fresh server took 269.71 seconds on the same followup. All 85 generated tokens matched. Each setting ran once. [Conditions and memory](docs/m5-maximized/benchmarks.md#last-prompt-ram-snapshot)
+
 ## 256K performance
 
 The first release and MTPLX Quality processed the same two uncached prompts on a 40-core M5 Max with 128 GB of unified memory. Both used the official target weights, maximum reasoning effort, and one request at a time. Each result covers one completed, correct response.

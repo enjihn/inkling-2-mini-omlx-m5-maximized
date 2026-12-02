@@ -45,7 +45,21 @@ def serve(port, trace, *, prefix_cache=False, ram_prefix_cache=False, auto_decod
           weighted_prefill_gate=False, wordform_draft=False, extended_draft_history=False,
           no_mtp=False, terminal_prefill_experts=False, scoped_metal_prefill=False, dflash2_draft=None,
           compact_draft_index=False, terminal_kv_only_64k=False, fused_controller_inputs=False,
-          terminal_kv_only_256k=False):
+          terminal_kv_only_256k=False, last_prompt_cache=False):
+    if last_prompt_cache and (
+        dflash2_draft is None or no_mtp or prefix_cache or ram_prefix_cache
+        or compact_draft_index or scoped_metal_prefill or terminal_kv_only_64k
+        or wide_verify or fused_prefill or wordform_draft
+        or not (auto_profile and tiled_prefill_kv and fused_prefill_controller
+                and weighted_prefill_gate and terminal_prefill_experts
+                and fused_controller_inputs and extended_draft_history
+                and terminal_kv_only_256k)
+        or os.environ.get("INKLING_ENCODE_WIDE_MXFP8", "1") != "1"
+    ):
+        raise SystemExit(
+            "--last-prompt-cache requires the standard DFlash2 recipe "
+            "with paged prefix caching and experimental profiles disabled."
+        )
     if terminal_kv_only_64k:
         if dflash2_draft is None or prefix_cache or ram_prefix_cache or compact_draft_index or scoped_metal_prefill:
             raise SystemExit(
@@ -198,6 +212,8 @@ def serve(port, trace, *, prefix_cache=False, ram_prefix_cache=False, auto_decod
         if fused_controller_inputs and mid_native_prefill:
             patches.append("fused-controller-inputs-084")
             patches.append("long-controller-inputs")
+        if last_prompt_cache:
+            patches.append("endpoint-snapshot")
         for patch in patches:
             subprocess.run(["git", "apply", ROOT / "recipe/patches" / f"{patch}.patch"], cwd=runtime, check=True)
         os.environ.update(
@@ -241,6 +257,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=18082)
     parser.add_argument("--request-trace", type=Path)
+    parser.add_argument("--last-prompt-cache", action="store_true",
+                        help="Reuse the most recent eligible text prompt boundary with standard DFlash2.")
     parser.add_argument("--prefix-cache", action="store_true",
                         help="Reuse prompt prefixes within this launcher's temporary state.")
     parser.add_argument("--ram-prefix-cache", action="store_true",
@@ -303,4 +321,5 @@ if __name__ == "__main__":
                            scoped_metal_prefill=args.scoped_metal_prefill, dflash2_draft=args.dflash2_draft,
                            compact_draft_index=args.compact_draft_index, terminal_kv_only_64k=args.terminal_kv_only_64k,
                            fused_controller_inputs=args.fused_controller_inputs,
-                           terminal_kv_only_256k=args.terminal_kv_only_256k))
+                           terminal_kv_only_256k=args.terminal_kv_only_256k,
+                           last_prompt_cache=args.last_prompt_cache))
