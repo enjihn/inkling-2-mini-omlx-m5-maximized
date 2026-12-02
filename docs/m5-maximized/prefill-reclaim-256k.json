@@ -1,0 +1,116 @@
+{
+  "base_commit": "3c1c03862d356a664aac26440af9d20e9ed73c94",
+  "hardware": "40-core M5 Max with 128 GB unified memory",
+  "checkpoint": "Official Inkling 2 Mini target with DFlash2 and the scalar verifier",
+  "workload": "One cold 262,144-token coding request per profile. The comparison profile ran first. Available memory varied between runs.",
+  "prompt_tokens": 262144,
+  "cached_tokens": 0,
+  "prompt_sha256": "56cb01af41ec56d55a3e1704eef2dfa6d6eb5ed6b3f03c4e4f23ce475a4bf4ab",
+  "sampling": {
+    "temperature": 1.0,
+    "reasoning_effort": 0.99,
+    "seed": 20261205
+  },
+  "matched_output_tokens": 418,
+  "output_ids_sha256": "0f01b6ae4b466aaed13f8c327965f3bd5991abb5916516338d3b5d5bc344b62b",
+  "code_grader_passed_and_normal_stop": true,
+  "profiles": {
+    "previous": {
+      "prefill_tok_s": 897.44,
+      "decode_tok_s": 44.58,
+      "generation_seconds": 9.38,
+      "time_to_first_token_s": 292.612,
+      "complete_seconds": 301.805,
+      "completion_tokens": 418,
+      "sampled_peak_process_bytes": 61316071768,
+      "lifetime_peak_process_bytes": 61657465176,
+      "prefill_pauses": 2,
+      "full_prefill_restarts": 1,
+      "pause_cache_positions": [
+        14336,
+        14336
+      ]
+    },
+    "reclaim": {
+      "prefill_tok_s": 1238.7,
+      "decode_tok_s": 42.88,
+      "generation_seconds": 9.75,
+      "time_to_first_token_s": 212.019,
+      "complete_seconds": 221.615,
+      "completion_tokens": 418,
+      "sampled_peak_process_bytes": 60923675016,
+      "lifetime_peak_process_bytes": 60923675016,
+      "full_prefill_restarts": 0,
+      "prefill_pauses": 0,
+      "reclaims": [
+        {
+          "cached_tokens": 219136,
+          "predicted_shortfall_mib": 212.6
+        },
+        {
+          "cached_tokens": 239616,
+          "predicted_shortfall_mib": 38.1
+        }
+      ]
+    }
+  },
+  "prefill_segments": {
+    "method": "Prompt tokens divided by the sum of scheduler chunk total_ms, in seconds. The last prompt token starts decode. Full-request prefill is reported by the server usage counter.",
+    "segments": [
+      {
+        "start_offset": 0,
+        "end_offset_exclusive": 65536,
+        "prompt_tokens": 65536,
+        "scheduler_chunks": 32,
+        "sum_chunk_total_ms": 32751.942,
+        "prefill_tok_s": 2000.98
+      },
+      {
+        "start_offset": 65536,
+        "end_offset_exclusive": 131072,
+        "prompt_tokens": 65536,
+        "scheduler_chunks": 32,
+        "sum_chunk_total_ms": 44565.989,
+        "prefill_tok_s": 1470.54
+      },
+      {
+        "start_offset": 131072,
+        "end_offset_exclusive": 196608,
+        "prompt_tokens": 65536,
+        "scheduler_chunks": 32,
+        "sum_chunk_total_ms": 59931.329,
+        "prefill_tok_s": 1093.52
+      },
+      {
+        "start_offset": 196608,
+        "end_offset_exclusive": 262143,
+        "prompt_tokens": 65535,
+        "scheduler_chunks": 32,
+        "sum_chunk_total_ms": 73741.128,
+        "prefill_tok_s": 888.72
+      }
+    ]
+  },
+  "fixed_budget_test": {
+    "method": "The same 72 GiB soft budget applied to one chunk at offset 6,144 of a 262,144-token coding prompt. Both runs used the measured active and idle buffer sizes and the ordinary hard memory guard. This test stopped after the scheduler decision and next observed offset.",
+    "prompt_tokens": 262144,
+    "prompt_sha256": "56cb01af41ec56d55a3e1704eef2dfa6d6eb5ed6b3f03c4e4f23ce475a4bf4ab",
+    "request_sha256": "f13ec9a70c0a4a1bb0e7a3ac5d1fad4ae4d67717983089107e49b98bbe85e4ea",
+    "soft_budget_bytes": 77309411328,
+    "offset_tokens": 6144,
+    "previous": {
+      "prefill_retries": 1,
+      "next_kv_tokens": 0,
+      "initial_predicted_shortfall_bytes": 1476693342
+    },
+    "reclaim": {
+      "prefill_retries": 0,
+      "next_kv_tokens": 8192,
+      "initial_predicted_shortfall_bytes": 1925642775,
+      "idle_bytes_released": 20953115910,
+      "projected_peak_after_reclaim_bytes": 58281938193,
+      "idle_bytes_remaining": 0
+    },
+    "full_request_timed": false
+  }
+}

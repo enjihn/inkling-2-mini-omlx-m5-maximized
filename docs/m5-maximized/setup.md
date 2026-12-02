@@ -50,7 +50,7 @@ The model list confirms the server is reachable. Use the arithmetic request to c
 | Prefix cache | Off by default. Use `--prefix-cache` for disk storage or `--ram-prefix-cache` for a 4 GiB memory cache. Both apply to the current launcher session. |
 | Tool calls | The server handles `tool_choice="required"` as `"auto"`. A request can finish without a tool call. |
 
-At exactly 262,144 input tokens, the standard DFlash2 profile skips unused final-layer work on eligible full chunks. Use `--no-terminal-kv-only-256k` for the control. Prefix reuse, alternative draft modes, and custom kernel profiles keep their existing paths.
+At exactly 262,144 input tokens, the standard DFlash2 profile skips unused final-layer work on eligible full chunks. If the next chunk would exceed the memory budget, the scheduler can release idle Metal buffers before it discards the partial prompt. The server logs the cache position and predicted shortfall for each reclaim. Use `--no-terminal-kv-only-256k` to disable this 256K path. [Memory pressure measurements](benchmarks.md#reclaiming-memory-during-256k-prefill) Prefix reuse, alternative draft modes, and custom kernel profiles keep their existing paths.
 
 The default profile includes fused controller inputs. Use `--no-fused-controller-inputs` for a comparison with that optimization disabled. Use `./recipe/serve --help` for the rest of the options. [Kernel behavior](implementation.md)
 
@@ -58,4 +58,4 @@ The default profile includes fused controller inputs. Use `--no-fused-controller
 
 The first release’s two 256K fixtures used 64.71 and 66.63 GiB of sampled peak server memory. Peak system footprint reached 115.10 and 117.41 GiB on a 128 GB machine. Other processes, input length, draft mode, and prompt cache settings affect available headroom. The figures describe complete requests at one concurrency level. [Per-request measurements](benchmarks.md)
 
-The current default reached a process peak of 56.84 GiB in a later 256K coding test. This figure includes memory that macOS charged to the inference server. System footprint also includes other processes. [Matched memory test](benchmarks.md#peak-memory-on-the-256k-coding-fixture)
+The profile that releases idle buffers before the final prompt chunk reached a process peak of 56.84 GiB. The current default peaked at 56.74 GiB in a separate 256K coding run. This figure includes memory that macOS charged to the inference server. System footprint also includes other processes. [Matched memory test](benchmarks.md#peak-memory-on-the-256k-coding-fixture)

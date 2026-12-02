@@ -8,7 +8,7 @@ Run Thinking Machines’ Inkling 2 Mini on Apple silicon with its official targe
 
 ## Quick start
 
-Use macOS 26.2 or later, arm64 Python 3.13, Git, and full Xcode with the Metal toolchain. The target and default draft take about 21.18 GB on disk. A 256K prompt needs additional unified memory. The current server peaked at 56.84 GiB on a 256K coding request. [Requirements and limits](docs/m5-maximized/setup.md)
+Use macOS 26.2 or later, arm64 Python 3.13, Git, and full Xcode with the Metal toolchain. The target and default draft take about 21.18 GB on disk. A 256K prompt needs additional unified memory. The server peaked at 56.74 GiB on the 256K coding request with buffer reclaim. [Requirements and limits](docs/m5-maximized/setup.md)
 
 ```sh
 git clone --branch m5-maximized https://github.com/enjihn/inkling-2-mini-omlx-m5-maximized.git
@@ -53,9 +53,11 @@ M5 Maximized decoded faster on both prompts. MTPLX processed the coding prompt f
 
 In a later 256K coding comparison, the final-layer prefill change reached **1,282.60 prefill tok/s** against 1,164.53 for the control and returned the same 418 tokens. [Matched 256K source comparison](docs/m5-maximized/benchmarks.md#final-layer-prefill-at-256k)
 
-Current source also extends prefill tuning to prompts between 80K and 256K. In matched tests, prefill improved 10.1% at 98,303 tokens and 17.0% at 131,097 tokens. [Inputs and timings](docs/m5-maximized/benchmarks.md#prefill-between-80k-and-256k)
+Earlier tests reached **1,587.15 prefill tok/s** on a 98,303-token retrieval prompt and **1,571.80 tok/s** on a 131,097-token structured-output prompt. These rates improved on the previous profile by 10.1% and 17.0%. [Inputs and timings](docs/m5-maximized/benchmarks.md#prefill-between-80k-and-256k)
 
 On the 256K coding fixture, releasing unused Metal buffers reduced peak server memory from **66.63 to 56.84 GiB**. All 418 output tokens matched. [Memory measurements](docs/m5-maximized/benchmarks.md#peak-memory-on-the-256k-coding-fixture)
+
+The current default completed a 262,144-token coding prompt under memory pressure at **1,238.70 prefill tok/s**. It released idle Metal buffers twice and finished without restarting prefill. [Speed by cache position](docs/m5-maximized/benchmarks.md#how-prefill-speed-changes-as-the-cache-grows)
 
 ## What ships
 

@@ -76,3 +76,33 @@ The default server releases unused Metal buffers after prompt token 260,096. The
 Peak server memory fell by **9.79 GiB (14.7%)**. macOS reported the peak physical footprint of each test server. Periodic samples alone recorded 65.44 and 55.24 GiB. Both functions passed the coding fixture. All 418 generated tokens matched, including reasoning.
 
 Each profile ran once on a 40-core M5 Max with 128 GB. Both used the official target weights, DFlash2, maximum effort, temperature 1.0 and seed 20261205. The timing difference is too small to establish a speed gain. [Run record](final-prefill-memory.json)
+
+## Reclaiming memory during 256K prefill
+
+With a fresh 262,144-token coding prompt, the scheduler twice predicted that the next chunk would exceed its memory budget. It released idle Metal buffers at 219,136 and 239,616 cached tokens. Processing continued from each position. The predicted shortfalls were 212.6 MiB and 38.1 MiB.
+
+| Metric | Previous default | With buffer reclaim |
+| --- | ---: | ---: |
+| Full-request prefill | 897.44 tok/s | 1,238.70 tok/s |
+| Decode | 44.58 tok/s | 42.88 tok/s |
+| First generated token | 292.61 s | 212.02 s |
+| Correct completion | 301.80 s | 221.62 s |
+| Peak server memory | 57.42 GiB | 56.74 GiB |
+| Prefill pauses / full restarts | 2 / 1 | 0 / 0 |
+
+Both profiles used the official target, DFlash2, reasoning effort 0.99, temperature 1.0 and seed 20261205. Both stopped normally and passed the code check with the same 418 output tokens. Each profile ran once. Available memory varied between the runs. The previous default discarded 14,336 prompt tokens at its first pause.
+
+### Fixed memory budget at 6,144 tokens
+
+A separate test started the same 262,144-token request in each profile. At cache position 6,144, both schedulers received a 72 GiB soft memory budget for the next chunk. The previous default discarded all 6,144 cached tokens and restarted at zero. The new default freed 19.514 GiB of idle buffers. Its revised peak estimate was 54.279 GiB. The hard memory check allowed it to continue through 8,192 tokens without a retry. The test stopped at those decisions. [Memory budget and measured bytes](prefill-reclaim-256k.json)
+
+### How prefill speed changes as the cache grows
+
+| Cache position at start | Cache position at end | Prompt tokens processed | Scheduler throughput |
+| ---: | ---: | ---: | ---: |
+| 0 | 65,536 | 65,536 | 2,000.98 tok/s |
+| 65,536 | 131,072 | 65,536 | 1,470.54 tok/s |
+| 131,072 | 196,608 | 65,536 | 1,093.52 tok/s |
+| 196,608 | 262,143 | 65,535 | 888.72 tok/s |
+
+Each row divides the tokens processed by the total scheduler time for 32 consecutive chunks. The last prompt token starts decode. The server reported **1,238.70 tok/s** for the complete prefill. Earlier full-request results reached 1,587.15 tok/s on a 98,303-token retrieval prompt and 1,571.80 tok/s on a 131,097-token structured-output prompt. [Full run and segment timings](prefill-reclaim-256k.json)

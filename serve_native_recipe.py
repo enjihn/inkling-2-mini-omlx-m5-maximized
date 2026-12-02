@@ -187,7 +187,11 @@ def serve(port, trace, *, prefix_cache=False, ram_prefix_cache=False, auto_decod
                 and fused_controller_inputs and extended_draft_history
                 and not (prefix_cache or compact_draft_index or wide_verify or fused_prefill or wordform_draft)
             ):
-                patches.extend(("terminal-interior-kv64", "terminal-interior-kv256"))
+                patches.extend((
+                    "terminal-interior-kv64",
+                    "terminal-interior-kv256",
+                    "reclaim-private-prefill-pool",
+                ))
         if compact_draft_index:
             patches.append("compact-dflash2-index")
         if fused_controller_inputs and mid_native_prefill:

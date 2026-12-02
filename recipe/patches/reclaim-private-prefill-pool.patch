@@ -1,0 +1,44 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4786,6 +4786,7 @@
+                         loop_label="external",
+                         kv_len=cache_tokens,
+                         gathered_core=gathered_core,
++                        reclaim_private_pool=0 < processed_tokens < repair_until,
+                     )
+                 # Check the predicted peak before submitting work to Metal.
+                 n_to_process, gathered_core = Scheduler._guard_prefill_chunk_route(
+@@ -5683,6 +5684,7 @@
+         kv_len: int = 0,
+         gathered_core: bool = False,
+         probe: bool = False,
++        reclaim_private_pool: bool = False,
+     ) -> int:
+         """Size the next prefill chunk so its predicted peak stays under a
+         safety margin below the hard cap.
+@@ -5771,6 +5773,25 @@
+             )
+             # A probe only prices the chunk: no eviction pause or notice.
+             if callable(maybe_raise_eviction) and not probe:
++                if (
++                    reclaim_private_pool
++                    and mx.get_cache_memory() >= current + per_token * requested - target
++                ):
++                    # Eviction discards an unrepaired terminal cache. Free idle
++                    # buffers first and price this chunk again with fresh bounds.
++                    logger.info(
++                        "Reclaiming idle Metal buffers at %d cached tokens before "
++                        "private prefill eviction (predicted shortfall %.1f MiB)",
++                        kv_len, (current + per_token * requested - target) / (1024 ** 2),
++                    )
++                    self._reclaim_prefill_headroom()
++                    return self._adaptive_chunk_size(
++                        requested,
++                        request_id=request_id,
++                        loop_label=loop_label,
++                        kv_len=kv_len,
++                        gathered_core=gathered_core,
++                    )
+                 maybe_raise_eviction(
+                     request_id=request_id,
+                     current=current,
