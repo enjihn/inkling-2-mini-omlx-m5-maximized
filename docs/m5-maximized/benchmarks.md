@@ -58,8 +58,21 @@ On a fresh 262,144-token text request, the standard DFlash2 profile saves the fi
 | Coding fixture | Prefill | First token | Correct completion | Peak sampled server memory |
 | --- | ---: | ---: | ---: | ---: |
 | Control | 1,164.53 tok/s | 225.48 s | 234.02 s | 66.63 GiB |
-| Current source | 1,282.60 tok/s | 204.76 s | 213.56 s | 65.80 GiB |
+| Final-layer prefill change | 1,282.60 tok/s | 204.76 s | 213.56 s | 65.80 GiB |
 
 Each profile completed the coding fixture once. Both generated the same 418 tokens. The retrieval fixture matched all 288 output tokens. Its key, value and convolution state matched at all 48 layer visits after repair, after draft capture and at the first decode input. The captured draft inputs and seed logits also matched. A forced eviction discarded the incomplete state and replayed the first chunk from zero.
 
 Both tests used one request, the official weights, maximum reasoning effort, temperature 1.0 and seed 20261205 on a 40-core M5 Max with 128 GB. Use `./recipe/serve --no-terminal-kv-only-256k` to disable this change. [Run records and limits](terminal-256k.json)
+
+## Peak memory on the 256K coding fixture
+
+The default server releases unused Metal buffers after prompt token 260,096. The final 2,047 rows use different buffer sizes. This changes one allocation decision on eligible 262,144-token DFlash2 requests.
+
+| Profile | Peak server memory | Prefill | Decode | Time to correct answer |
+| --- | ---: | ---: | ---: | ---: |
+| Previous default | 66.63 GiB | 1,227.77 tok/s | 46.22 tok/s | 222.79 s |
+| Release unused buffers | 56.84 GiB | 1,240.25 tok/s | 46.51 tok/s | 220.60 s |
+
+Peak server memory fell by **9.79 GiB (14.7%)**. macOS reported the peak physical footprint of each test server. Periodic samples alone recorded 65.44 and 55.24 GiB. Both functions passed the coding fixture. All 418 generated tokens matched, including reasoning.
+
+Each profile ran once on a 40-core M5 Max with 128 GB. Both used the official target weights, DFlash2, maximum effort, temperature 1.0 and seed 20261205. The timing difference is too small to establish a speed gain. [Run record](final-prefill-memory.json)

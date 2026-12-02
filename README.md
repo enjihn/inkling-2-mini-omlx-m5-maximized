@@ -8,7 +8,7 @@ Run Thinking Machines’ Inkling 2 Mini on Apple silicon with its official targe
 
 ## Quick start
 
-Use macOS 26.2 or later, arm64 Python 3.13, Git, and full Xcode with the Metal toolchain. The target and default draft take about 21.18 GB on disk. A 256K prompt needs additional unified memory. Peak server memory reached 66.63 GiB on the benchmark system. [Requirements and limits](docs/m5-maximized/setup.md)
+Use macOS 26.2 or later, arm64 Python 3.13, Git, and full Xcode with the Metal toolchain. The target and default draft take about 21.18 GB on disk. A 256K prompt needs additional unified memory. The current server peaked at 56.84 GiB on a 256K coding request. [Requirements and limits](docs/m5-maximized/setup.md)
 
 ```sh
 git clone --branch m5-maximized https://github.com/enjihn/inkling-2-mini-omlx-m5-maximized.git
@@ -51,9 +51,11 @@ The first release and MTPLX Quality processed the same two uncached prompts on a
 
 M5 Maximized decoded faster on both prompts. MTPLX processed the coding prompt faster and used less memory on both tasks. Peak sampled server memory was 64.71 to 66.63 GiB for this fork and 38.26 to 38.81 GiB for MTPLX. The two synthetic tasks use repeated background text. [Conditions, exact inputs and timing records](docs/m5-maximized/benchmarks.md)
 
-In a later 256K coding comparison, current source reached **1,282.60 prefill tok/s** against 1,164.53 for the control and returned the same 418 tokens. [Matched 256K source comparison](docs/m5-maximized/benchmarks.md#final-layer-prefill-at-256k)
+In a later 256K coding comparison, the final-layer prefill change reached **1,282.60 prefill tok/s** against 1,164.53 for the control and returned the same 418 tokens. [Matched 256K source comparison](docs/m5-maximized/benchmarks.md#final-layer-prefill-at-256k)
 
 Current source also extends prefill tuning to prompts between 80K and 256K. In matched tests, prefill improved 10.1% at 98,303 tokens and 17.0% at 131,097 tokens. [Inputs and timings](docs/m5-maximized/benchmarks.md#prefill-between-80k-and-256k)
+
+On the 256K coding fixture, releasing unused Metal buffers reduced peak server memory from **66.63 to 56.84 GiB**. All 418 output tokens matched. [Memory measurements](docs/m5-maximized/benchmarks.md#peak-memory-on-the-256k-coding-fixture)
 
 ## What ships
 

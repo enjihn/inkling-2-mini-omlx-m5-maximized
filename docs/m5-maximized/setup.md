@@ -56,4 +56,6 @@ The default profile includes fused controller inputs. Use `--no-fused-controller
 
 ## Memory at long context
 
-The two 256K fixtures used 64.71 and 66.63 GiB of sampled peak server memory. Peak system footprint reached 115.10 and 117.41 GiB on a 128 GB machine. Other processes, input length, draft mode, and prompt cache settings affect available headroom. The figures describe complete requests at one concurrency level. [Per-request measurements](benchmarks.md)
+The first release’s two 256K fixtures used 64.71 and 66.63 GiB of sampled peak server memory. Peak system footprint reached 115.10 and 117.41 GiB on a 128 GB machine. Other processes, input length, draft mode, and prompt cache settings affect available headroom. The figures describe complete requests at one concurrency level. [Per-request measurements](benchmarks.md)
+
+The current default reached a process peak of 56.84 GiB in a later 256K coding test. This figure includes memory that macOS charged to the inference server. System footprint also includes other processes. [Matched memory test](benchmarks.md#peak-memory-on-the-256k-coding-fixture)
