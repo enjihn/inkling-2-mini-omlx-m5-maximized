@@ -56,6 +56,10 @@ class TwoBankLaunchTest(unittest.TestCase):
         self.assertFalse(launch_settings(packaged_arguments("--no-two-bank-global-decode"))["two_bank_global_decode"])
         self.assertFalse(launch_settings([])["two_bank_global_decode"])
 
+    def test_low_memory_256k_is_opt_in(self):
+        self.assertFalse(launch_settings(packaged_arguments())["low_memory_256k"])
+        self.assertTrue(launch_settings(packaged_arguments("--low-memory-256k"))["low_memory_256k"])
+
     def test_draft_fallback_selection(self):
         dspark = launch_settings(packaged_arguments("--dspark"))
         self.assertIsNone(dspark["dflash2_draft"])

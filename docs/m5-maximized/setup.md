@@ -121,8 +121,12 @@ The recorded cold prompt used 262,144 input tokens. The followup used 262,179, w
 
 The first release’s two 256K fixtures used 64.71 and 66.63 GiB of sampled peak server memory. Peak system footprint reached 115.10 and 117.41 GiB on a 128 GB machine. Other processes, input length, draft mode, and prompt cache settings affect available headroom. The figures describe complete requests at one concurrency level. [Per-request measurements](benchmarks.md)
 
-The profile that releases idle buffers before the final prompt chunk reached a process peak of 56.84 GiB. The current default peaked at 56.74 GiB in a separate 256K coding run. This figure includes memory that macOS charged to the inference server. System footprint also includes other processes. [Matched memory test](benchmarks.md#peak-memory-on-the-256k-coding-fixture)
+The profile that releases idle buffers before the final prompt chunk reached a process peak of 56.84 GiB. The default peaked at 56.74 GiB in a separate 256K coding run. This figure includes memory that macOS charged to the inference server. System footprint also includes other processes. [Matched memory test](benchmarks.md#peak-memory-on-the-256k-coding-fixture)
 
 ## Memory at 16K
 
 The default uncached DFlash2 profile releases unused Metal buffers before the final 2,047 prefill rows of an exact 16,384-token text prompt. This uses the existing KV precision, capacity and context limit. [Measured peak memory and timings](benchmarks.md#peak-server-memory-at-16k)
+
+## Low-memory mode at 256K
+
+For lower peak RAM on fresh 262,144-token text prompts, run `./recipe/serve --low-memory-256k`. The option evaluates each global attention output in the final prefill chunk before the next layer. It uses the existing target weights and KV cache. It applies only to the standard DFlash2 profile with prompt caching off. The default command keeps the previous 256K schedule. [Peak RAM and speed tradeoff](benchmarks.md#optional-peak-memory-reduction-at-256k)

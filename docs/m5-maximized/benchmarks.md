@@ -558,3 +558,16 @@ Each pair used a fresh server for each build, a short warmup and two uncached re
 | Retrieval and coding | Previous | 49.55 → 43.96 | 1,021.13 → 1,039.59 | 46.03 → 48.37 |
 
 macOS measured the process-lifetime peak physical footprint. All six paired answers passed their checks, stopped normally and matched the release token for token. The footprint after the final request was 0.03 to 0.22 GiB higher with the change. Other Mac activity varied during testing. Sustained throughput remains unmeasured for this change. [Individual timings, memory and token IDs](prefill-16k-peak-memory.json)
+
+## Optional peak memory reduction at 256K
+
+`./recipe/serve --low-memory-256k` evaluates each global attention output before the next layer during the final 2,047 rows of a fresh 262,144-token DFlash2 prefill. The default keeps its previous schedule. Both paths use the same weights, KV precision and context limit.
+
+A 40-core M5 Max with 128 GB ran the same cold retrieval prompt in opposite orders after a short warmup on each server. Both builds used effort 0.99, temperature 1.0 and seed 20261202. Each entry shows the default followed by the low-memory option.
+
+| First build | Peak server GiB | RAM after response, GiB | Full prefill tok/s | Decode tok/s | Final chunk, s | Complete answer, s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Default | 57.22 → 51.94 | 37.77 → 37.81 | 875.06 → 741.68 | 35.13 → 37.63 | 4.27 → 3.99 | 303.38 → 357.01 |
+| Low-memory | 57.34 → 51.86 | 37.72 → 37.72 | 777.07 → 840.04 | 33.05 → 34.78 | 4.87 → 4.23 | 341.36 → 315.88 |
+
+Peak physical footprint fell by **5.28 and 5.48 GiB**. The process used about 37.8 GiB immediately after each request, with no consistent idle RAM saving. From request start to the final chunk, the default and low-memory runs took 295.24 and 349.39 seconds in the first pair and 332.37 and 307.74 seconds in the second. The code before that chunk is unchanged. Across the equal-length prompts, the pooled rate calculated from the reported full-prompt prefill speeds fell from **823.16 to 787.80 tok/s (4.3%)**. Full prefill and complete-answer time each improved in one pair and regressed in the other. All four answers passed and returned the same 124 token IDs. These short decode runs establish the peak RAM saving. The timing variation leaves sustained speed and end-to-end throughput parity open. [Per-run timings, memory and token IDs](prefill-256k-final-capture-memory.json)

@@ -1,0 +1,11 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -4718,7 +4718,7 @@
+         # complete draft capture by its row count and exact global KV endpoint.
+         end = n_tokens - 1
+         final_capture = None
+-        if 65536 < n_tokens <= 81920 and n_tokens % 2048 == 0:
++        if (65536 < n_tokens <= 81920 and n_tokens % 2048 == 0) or n_tokens == 262144:
+             final_capture = (2047, end)
+         elif 196608 <= end <= 262655 and 171 <= end % 2048 <= 511:
+             final_capture = (end % 2048, end)

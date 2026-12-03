@@ -45,7 +45,8 @@ def serve(port, trace, *, prefix_cache=False, ram_prefix_cache=False, auto_decod
           weighted_prefill_gate=False, wordform_draft=False, extended_draft_history=False,
           no_mtp=False, terminal_prefill_experts=False, scoped_metal_prefill=False, dflash2_draft=None,
           compact_draft_index=False, terminal_kv_only_64k=False, fused_controller_inputs=False,
-          terminal_kv_only_256k=False, last_prompt_cache=False, two_bank_global_decode=False):
+          terminal_kv_only_256k=False, last_prompt_cache=False, two_bank_global_decode=False,
+          low_memory_256k=False):
     if last_prompt_cache and (
         dflash2_draft is None or no_mtp or prefix_cache or ram_prefix_cache
         or compact_draft_index or scoped_metal_prefill or terminal_kv_only_64k
@@ -223,6 +224,8 @@ def serve(port, trace, *, prefix_cache=False, ram_prefix_cache=False, auto_decod
             patches.append("two-bank-global-decode")
         if "terminal-interior-kv256" in patches and not last_prompt_cache:
             patches.extend(("prefill-prompt-ranges", "final-capture-attention", "early-global-stagger", "release-final-pool-16k"))
+            if low_memory_256k:
+                patches.append("evaluate-exact-256k-final-capture")
         for patch in patches:
             subprocess.run(["git", "apply", ROOT / "recipe/patches" / f"{patch}.patch"], cwd=runtime, check=True)
         os.environ.update(
@@ -268,6 +271,8 @@ if __name__ == "__main__":
     parser.add_argument("--request-trace", type=Path)
     parser.add_argument("--two-bank-global-decode", action=argparse.BooleanOptionalAction,
                         default=False, help="Use two-bank global attention for eligible long DFlash2 decode.")
+    parser.add_argument("--low-memory-256k", action="store_true",
+                        help="Reduce peak prefill memory for fresh 262,144-token text prompts with standard DFlash2.")
     parser.add_argument("--last-prompt-cache", action="store_true",
                         help="Reuse the most recent eligible text prompt boundary with standard DFlash2.")
     parser.add_argument("--prefix-cache", action="store_true",
@@ -334,4 +339,5 @@ if __name__ == "__main__":
                            fused_controller_inputs=args.fused_controller_inputs,
                            terminal_kv_only_256k=args.terminal_kv_only_256k,
                            last_prompt_cache=args.last_prompt_cache,
-                           two_bank_global_decode=args.two_bank_global_decode))
+                           two_bank_global_decode=args.two_bank_global_decode,
+                           low_memory_256k=args.low_memory_256k))

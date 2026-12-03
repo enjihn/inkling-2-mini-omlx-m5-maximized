@@ -38,6 +38,8 @@ Look for `42` in `choices[0].message.content` and `stop` in `choices[0].finish_r
 
 At 16,384 input tokens, releasing idle Metal buffers before the final prefill chunk cut peak server RAM by **5.59 to 7.84 GiB** across three paired tests. [Memory and speed measurements](docs/m5-maximized/benchmarks.md#peak-server-memory-at-16k)
 
+For fresh 262,144-token prompts, `./recipe/serve --low-memory-256k` cut peak server RAM by **5.28 and 5.48 GiB** on two paired retrieval tests. Pooled prefill was **4.3% slower**. Post-request RAM stayed near 37.8 GiB. [Per-run timings and memory](docs/m5-maximized/benchmarks.md#optional-peak-memory-reduction-at-256k)
+
 Cold prefill with `--last-prompt-cache` rose from **1,241 to 1,290 tok/s** on a 262,144-token retrieval prompt across two run orders. First-token time improved by 1.56 and 14.31 seconds. [Cold 256K results](docs/m5-maximized/benchmarks.md#cold-256k-prefill-with-the-snapshot-cache)
 
 In a 256K retrieval test, `--last-prompt-cache` reused 260,096 tokens after an edit to the final instruction. Time to the first token fell from **213.49 to 3.85 seconds**. All 288 output tokens matched a fresh run. Two consecutive exact repeats reached their first token in **1.16 and 1.14 seconds** in a separate run. [Tail-edit results](docs/m5-maximized/benchmarks.md#reuse-after-a-tail-edit) · [Repeat timings](docs/m5-maximized/benchmarks.md#repeated-requests-with-the-snapshot-cache)
