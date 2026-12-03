@@ -226,6 +226,8 @@ def serve(port, trace, *, prefix_cache=False, ram_prefix_cache=False, auto_decod
             patches.extend(("prefill-prompt-ranges", "final-capture-attention", "early-global-stagger", "release-final-pool-16k"))
             if low_memory_256k:
                 patches.append("evaluate-exact-256k-final-capture")
+        if "final-capture-attention" in patches:
+            patches.append("submit-short-prefill-pass")
         for patch in patches:
             subprocess.run(["git", "apply", ROOT / "recipe/patches" / f"{patch}.patch"], cwd=runtime, check=True)
         os.environ.update(

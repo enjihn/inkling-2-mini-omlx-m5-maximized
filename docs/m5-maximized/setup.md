@@ -123,6 +123,10 @@ The first release’s two 256K fixtures used 64.71 and 66.63 GiB of sampled peak
 
 The profile that releases idle buffers before the final prompt chunk reached a process peak of 56.84 GiB. The default peaked at 56.74 GiB in a separate 256K coding run. This figure includes memory that macOS charged to the inference server. System footprint also includes other processes. [Matched memory test](benchmarks.md#peak-memory-on-the-256k-coding-fixture)
 
+## Memory from 4K to 8K
+
+The default DFlash2 profile submits the previous core pass and its completed cache writes to Metal before it builds the third pass. It does this on 2,047- and 2,048-row chunks in fresh text prompts of 4,096 through 8,193 tokens. It keeps the existing KV precision and capacity. [Measured peak RAM and speed](benchmarks.md#peak-server-memory-from-4k-to-8k)
+
 ## Memory at 16K
 
 The default uncached DFlash2 profile releases unused Metal buffers before the final 2,047 prefill rows of an exact 16,384-token text prompt. This uses the existing KV precision, capacity and context limit. [Measured peak memory and timings](benchmarks.md#peak-server-memory-at-16k)

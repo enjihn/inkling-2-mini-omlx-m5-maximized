@@ -1,0 +1,26 @@
+--- a/omlx/patches/inkling2/model.py
++++ b/omlx/patches/inkling2/model.py
+@@ -31,7 +31,7 @@
+ from mlx_lm.models.base import BaseModelArgs
+ from mlx_lm.models.cache import ArraysCache, CacheList, KVCache
+ 
+-from omlx.prefill_progress import uncached_prefill_tokens
++from omlx.prefill_progress import fresh_short_global_prefill, uncached_prefill_tokens
+ from wide_prefill_controller import fresh_controller_prefill, mix as mix_prefill_controller
+ 
+ from omlx.prefill_progress import decode_prompt_tokens, seven_token_copy_verify
+@@ -1306,6 +1306,14 @@
+         for visit, ((idx, loop_pass), c) in enumerate(zip(self._schedule, cache)):
+             if idx == self._core_start:
+                 h, blocks, prelude, bank = self._begin_loop_pass(h, blocks, prelude, bank)
++                if (
++                    loop_pass == 2 and not independent and inputs is not None
++                    and inputs.shape in ((1, 2047), (1, 2048))
++                    and 4096 <= uncached_prefill_tokens.get() <= 8193
++                    and fresh_short_global_prefill.get()
++                ):
++                    # Submit the previous pass and its cache writes before building the last pass.
++                    mx.async_eval(bank, [entry.state for entry in cache[:visit]])
+             if capture is not None and visit in capture:
+                 capture[visit] = h
+             h = self.layers[idx](

@@ -36,6 +36,8 @@ curl -fsS http://127.0.0.1:18082/v1/chat/completions \
 
 Look for `42` in `choices[0].message.content` and `stop` in `choices[0].finish_reason`. The output limit counts both reasoning and final-answer tokens.
 
+On 4,096-, 5,103- and 8,192-token prompts, the default reduced peak server RAM by **1.59 to 2.27 GiB** across six paired tests. All 12 answers passed. Prefill improved in five pairs. [Memory, speed and output checks](docs/m5-maximized/benchmarks.md#peak-server-memory-from-4k-to-8k)
+
 At 16,384 input tokens, releasing idle Metal buffers before the final prefill chunk cut peak server RAM by **5.59 to 7.84 GiB** across three paired tests. [Memory and speed measurements](docs/m5-maximized/benchmarks.md#peak-server-memory-at-16k)
 
 For fresh 262,144-token prompts, `./recipe/serve --low-memory-256k` cut peak server RAM by **5.28 and 5.48 GiB** on two paired retrieval tests. Pooled prefill was **4.3% slower**. Post-request RAM stayed near 37.8 GiB. [Per-run timings and memory](docs/m5-maximized/benchmarks.md#optional-peak-memory-reduction-at-256k)

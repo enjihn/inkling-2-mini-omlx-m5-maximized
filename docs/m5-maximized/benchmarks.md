@@ -571,3 +571,38 @@ A 40-core M5 Max with 128 GB ran the same cold retrieval prompt in opposite orde
 | Low-memory | 57.34 → 51.86 | 37.72 → 37.72 | 777.07 → 840.04 | 33.05 → 34.78 | 4.87 → 4.23 | 341.36 → 315.88 |
 
 Peak physical footprint fell by **5.28 and 5.48 GiB**. The process used about 37.8 GiB immediately after each request, with no consistent idle RAM saving. From request start to the final chunk, the default and low-memory runs took 295.24 and 349.39 seconds in the first pair and 332.37 and 307.74 seconds in the second. The code before that chunk is unchanged. Across the equal-length prompts, the pooled rate calculated from the reported full-prompt prefill speeds fell from **823.16 to 787.80 tok/s (4.3%)**. Full prefill and complete-answer time each improved in one pair and regressed in the other. All four answers passed and returned the same 124 token IDs. These short decode runs establish the peak RAM saving. The timing variation leaves sustained speed and end-to-end throughput parity open. [Per-run timings, memory and token IDs](prefill-256k-final-capture-memory.json)
+
+## Peak server memory from 4K to 8K
+
+On fresh DFlash2 text prompts of 4,096 through 8,193 tokens, the default submits the previous core pass and its completed cache writes to Metal before it builds the third pass. This applies once per 2,047- or 2,048-row prefill chunk. The allocator retains its 32 GiB limit.
+
+A 40-core M5 Max with 128 GB ran each task twice per build, reversing the order. Each server received a short unrelated warmup, then one uncached request at effort 0.99 and temperature 1.0. Each cell shows the previous build followed by the new build.
+
+| Input tokens | Task | First build | Peak server GiB | Prefill tok/s | Decode tok/s | Complete answer, s |
+| ---: | --- | --- | ---: | ---: | ---: | ---: |
+| 4,096 | Coding | Previous | 49.74 → 47.47 | 1,115.61 → 1,684.48 | 63.70 → 74.96 | 13.11 → 10.46 |
+| 4,096 | Coding | New | 49.35 → 47.76 | 1,664.40 → 1,257.80 | 77.85 → 69.11 | 10.19 → 11.96 |
+| 5,103 | Retrieval | Previous | 49.46 → 47.49 | 1,607.15 → 1,623.77 | 66.24 → 67.51 | 4.51 → 4.45 |
+| 5,103 | Retrieval | New | 49.80 → 47.54 | 1,305.62 → 1,634.69 | 63.65 → 69.57 | 5.29 → 4.39 |
+| 8,192 | Retrieval | New | 53.88 → 51.71 | 1,699.32 → 1,876.65 | 68.01 → 67.22 | 8.66 → 8.25 |
+| 8,192 | Retrieval | Previous | 54.10 → 51.90 | 1,718.69 → 1,910.18 | 72.01 → 78.68 | 8.40 → 7.61 |
+
+Peak physical footprint fell by **1.59 to 2.27 GiB** in all six pairs. All 12 responses stopped normally, passed their task checks, and matched their paired token IDs. Machine load varied. Prefill improved in five pairs and slowed in the reverse 4,096-token pair. Post-request RAM varied in both directions. These short runs do not establish sustained speed or an idle RAM saving.
+
+On the 5,103-token prompt, a separate state comparison matched BF16 KV contents and layouts across all 48 visits, 192 convolution slots, all four draft captures, the 201,024 final-position logits and the complete output. [Per-run timings, memory, token IDs and state check](prefill-4k-8k-peak-memory.json)
+
+## Fresh retrieval checks from 16K to 256K
+
+The .15 default processed one cold retrieval prompt at each input length. Each test started a fresh server and ran a short unrelated warmup. All five prompts fall outside the short-prefill optimization. The 256K run used the default memory schedule.
+
+| Input tokens | Peak RAM, GiB | After request, GiB | Prefill, tok/s | Decode, tok/s | TTFT, s | Output tokens |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16,384 | 43.84 | 21.77 | 1,663.59 | 76.72 | 10.01 | 151 |
+| 32,768 | 52.90 | 22.23 | 1,523.60 | 69.76 | 21.69 | 223 |
+| 65,536 | 49.98 | 25.75 | 1,169.32 | 62.68 | 56.22 | 123 |
+| 131,072 | 53.76 | 29.78 | 1,208.45 | 53.06 | 108.72 | 125 |
+| 262,144 | 57.00 | 37.76 | 878.53 | 33.25 | 298.76 | 124 |
+
+Peak RAM includes warmup and generation. The post-request reading measures the process immediately after the reply. TTFT covers the request through the first streamed reasoning or answer text. Decode includes reasoning tokens.
+
+All five runs used zero cached prompt tokens, passed the retrieval check and stopped normally. Every output token matched the earlier release on the same prompt and seed. Each row covers one response. [Memory in bytes, settings, prompt and output hashes, and complete output IDs](prefill-4k-8k-peak-memory.json)
