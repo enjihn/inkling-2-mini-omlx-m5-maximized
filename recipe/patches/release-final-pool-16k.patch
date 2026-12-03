@@ -1,0 +1,13 @@
+--- a/omlx/scheduler.py
++++ b/omlx/scheduler.py
+@@ -5107,6 +5107,10 @@
+                 and not boundary_enabled and self._prefill_memory_guard
+                 and self._memory_limit_bytes > 0
+                 and n_to_process == prefill_step_size == 2048
++                and not (
++                    n_tokens == 16384 and input_arr.shape[1] == 2047
++                    and existing_cache is None and base_size == 0
++                )
+                 # Release idle full-chunk buffers before these final capture shapes.
+                 and not (
+                     private_terminal and (

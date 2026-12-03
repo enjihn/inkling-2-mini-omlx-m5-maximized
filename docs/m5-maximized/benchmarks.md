@@ -544,3 +544,17 @@ The first six chunks saved 0.03 seconds in the first pair and took 0.35 seconds 
 A source-based dispatch census counts 42 eligible global-attention calls in the first six chunks. It estimates 1,233,125,376 bytes, or 1.15 GiB, of logical K/V concatenation payload avoided across those calls. This is not measured memory traffic or a reduction in peak RAM. In synthetic BF16 operator tests at the six key lengths, all 37,748,736 output values matched bit for bit. The projected 39.2 ms saving is an operator estimate, not a complete-request measurement.
 
 This comparison covers one coding task and one seed. It does not establish the same gain for every prompt or a decode-speed improvement. [Individual timings and checks](prefill-256k-combined.json)
+
+## Peak server memory at 16K
+
+The default DFlash2 recipe releases unused Metal buffers after the seventh 2,048-token chunk of a fresh 16,384-token text prompt. The final 2,047 rows use different buffer sizes. The allocator releases only free buffers. The model keeps its live KV and convolution state.
+
+Each pair used a fresh server for each build, a short warmup and two uncached requests. Both builds used the official target, effort 0.99, temperature 1.0 and seed 20261202 on a 40-core M5 Max with 128 GB. The table shows the previous build followed by the new build. Rates pool the two requests for each build.
+
+| Tasks | First build | Peak server GiB | Prefill tok/s | Decode tok/s |
+| --- | --- | ---: | ---: | ---: |
+| Retrieval twice | Previous | 51.81 → 43.98 | 1,272.54 → 1,250.69 | 55.62 → 58.87 |
+| Retrieval twice | New | 50.61 → 44.05 | 1,070.15 → 1,203.82 | 53.17 → 52.43 |
+| Retrieval and coding | Previous | 49.55 → 43.96 | 1,021.13 → 1,039.59 | 46.03 → 48.37 |
+
+macOS measured the process-lifetime peak physical footprint. All six paired answers passed their checks, stopped normally and matched the release token for token. The footprint after the final request was 0.03 to 0.22 GiB higher with the change. Other Mac activity varied during testing. Sustained throughput remains unmeasured for this change. [Individual timings, memory and token IDs](prefill-16k-peak-memory.json)
